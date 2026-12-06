@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 330" font-family="Inter, DejaVu Sans, sans-serif">
+<rect x="30" y="50" width="360" height="230" fill="#fbfdfc" stroke="#33454c" stroke-width="6"/><path d="M260 50 V140" stroke="#33454c" stroke-width="6"/>
+<text x="210" y="30" font-size="15" font-weight="700" fill="#182a34" text-anchor="middle">Partícula bien colocada → peso alto</text>
+<path d="M160 190 L210.2 277.0" stroke="#e5902f" stroke-width="1.8" stroke-dasharray="5 4"/>
+<circle cx="210.2" cy="277.0" r="6" fill="#1d9a58" stroke="#fff" stroke-width="1.5"/>
+<path d="M160 190 L387.0 272.6" stroke="#e5902f" stroke-width="1.8" stroke-dasharray="5 4"/>
+<circle cx="387.0" cy="272.6" r="6" fill="#1d9a58" stroke="#fff" stroke-width="1.5"/>
+<path d="M160 190 L387.0 107.4" stroke="#e5902f" stroke-width="1.8" stroke-dasharray="5 4"/>
+<circle cx="387.0" cy="107.4" r="6" fill="#1d9a58" stroke="#fff" stroke-width="1.5"/>
+<path d="M160 190 L239.1 53.0" stroke="#e5902f" stroke-width="1.8" stroke-dasharray="5 4"/>
+<circle cx="239.1" cy="53.0" r="6" fill="#1d9a58" stroke="#fff" stroke-width="1.5"/>
+<path d="M160 190 L135.8 52.9" stroke="#e5902f" stroke-width="1.8" stroke-dasharray="5 4"/>
+<circle cx="135.8" cy="52.9" r="6" fill="#1d9a58" stroke="#fff" stroke-width="1.5"/>
+<circle cx="160" cy="190" r="13" fill="#087f78" stroke="#fff" stroke-width="2"/><path d="M160 190 L178.8 183.2" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+<text x="210" y="310" font-size="13" fill="#1d9a58" text-anchor="middle">Los puntos de choque caen sobre las paredes: error ≈ 0</text>
+<rect x="470" y="50" width="360" height="230" fill="#fbfdfc" stroke="#33454c" stroke-width="6"/><path d="M700 50 V140" stroke="#33454c" stroke-width="6"/>
+<text x="650" y="30" font-size="15" font-weight="700" fill="#182a34" text-anchor="middle">Partícula mal colocada → peso bajo</text>
+<path d="M520 220 L593.7 288.3" stroke="#e5902f" stroke-width="1.8" stroke-dasharray="5 4"/>
+<path d="M593.7 288.3 L593.7 277.0" stroke="#d6533c" stroke-width="2.5"/><circle cx="593.7" cy="288.3" r="6" fill="#d6533c" stroke="#fff" stroke-width="1.5"/>
+<path d="M520 220 L761.3 231.8" stroke="#e5902f" stroke-width="1.8" stroke-dasharray="5 4"/>
+<path d="M761.3 231.8 L761.3 277.0" stroke="#d6533c" stroke-width="2.5"/><circle cx="761.3" cy="231.8" r="6" fill="#d6533c" stroke="#fff" stroke-width="1.5"/>
+<path d="M520 220 L712.5 74.0" stroke="#e5902f" stroke-width="1.8" stroke-dasharray="5 4"/>
+<path d="M712.5 74.0 L700.0 74.0" stroke="#d6533c" stroke-width="2.5"/><circle cx="712.5" cy="74.0" r="6" fill="#d6533c" stroke="#fff" stroke-width="1.5"/>
+<path d="M520 220 L555.1 65.7" stroke="#e5902f" stroke-width="1.8" stroke-dasharray="5 4"/>
+<path d="M555.1 65.7 L555.1 53.0" stroke="#d6533c" stroke-width="2.5"/><circle cx="555.1" cy="65.7" r="6" fill="#d6533c" stroke="#fff" stroke-width="1.5"/>
+<path d="M520 220 L456.4 96.2" stroke="#e5902f" stroke-width="1.8" stroke-dasharray="5 4"/>
+<path d="M456.4 96.2 L473.0 96.2" stroke="#d6533c" stroke-width="2.5"/><circle cx="456.4" cy="96.2" r="6" fill="#d6533c" stroke="#fff" stroke-width="1.5"/>
+<circle cx="520" cy="220" r="13" fill="#087f78" stroke="#fff" stroke-width="2"/><path d="M520 220 L535.9 207.9" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+<text x="650" y="310" font-size="13" fill="#d6533c" text-anchor="middle">Caen lejos de las paredes: el error es la línea roja</text>
+</svg>

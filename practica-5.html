@@ -3,15 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Práctica 5 de Robótica de Servicios.">
-  <title>Práctica 5 | Robótica de Servicios</title>
+  <meta name="description" content="Práctica 5 de Robótica de Servicio: localización de una aspiradora con un filtro de partículas Monte Carlo adaptativo (AMCL) y un sensor láser.">
+  <title>Práctica 5 · Localización Monte Carlo con láser | Robótica de Servicio</title>
   <link rel="stylesheet" href="styles.css">
   <script src="script.js" defer></script>
 </head>
-<body>
+<body class="p5-page">
   <header class="practice-header">
     <div class="nav">
-      <a class="brand" href="index.html">Robótica de Servicios</a>
+      <a class="brand" href="index.html">Robótica de Servicio</a>
       <button class="menu-button" type="button" aria-expanded="false" aria-controls="site-nav">
         <span>Menú</span>
       </button>
@@ -21,55 +21,269 @@
         <a href="practica-2.html">Práctica 2</a>
         <a href="practica-3.html">Práctica 3</a>
         <a href="practica-4.html">Práctica 4</a>
-        <a href="practica-5.html">Práctica 5</a>
+        <a href="practica-5.html" aria-current="page">Práctica 5</a>
         <a href="practica-6.html">Práctica 6</a>
       </nav>
     </div>
 
     <section class="practice-hero">
       <p>Práctica 5</p>
-      <h1>Práctica 5</h1>
+      <h1>Montecarlo Laser Loc</h1>
       <p class="subtitle">
-        Espacio reservado para completar la descripción de la práctica.
+        Algoritmo de localización basado en AMCL para una aspiradora.
       </p>
     </section>
   </header>
 
   <main class="practice-main">
     <section class="practice-content">
-      <article class="content-panel">
-        <div class="meta">
-          <span>Práctica pendiente de completar</span>
-        </div>
+
+      <article class="content-panel" id="objetivo">
         <h2>Objetivo</h2>
-        <p>
-          Pendiente de completar.
-        </p>
+        <p>En esta práctica se ha desarrollado un algoritmo <strong>AMCL (Adaptive Monte Carlo Localization)</strong>, con los siguientes componentes:</p>
+        <ul>
+          <li>un <strong>modelo de movimiento</strong> basado en la odometría</li>
+          <li>un <strong>modelo de observación</strong> con el láser,</li>
+          <li>el <strong>algoritmo de la ruleta</strong> para remuestrear</li>
+          <li>un <strong>número de partículas adaptativo</strong>,</li>
+          <li>un <strong>reseteo de la población</strong> cuando el robot está perdido.</li>
+        </ul>
+        <p>En cada iteración se muestra la pose real del robot, para compararla con la obtenida con el algoritmo.</p>
       </article>
 
-      <article class="content-panel">
-        <h2>Desarrollo</h2>
-        <p>
-          Pendiente de completar.
-        </p>
-        <pre class="code-block"><code></code></pre>
+
+      <article class="content-panel" id="preparacion">
+        <h2>El registro del mapa</h2>
+        <p> Para obtener las correspondencias entre los píxeles del mapa y la simulación en Gazebo he realizado un registro del mapa, para ello, he reutilizado el mismo registro que en la práctica 1, comprobando que da resultados coherentes.</p>
+        <figure class="practice-figure">
+          <img src="docs/p1/map_points.png" alt="Mapa de la casa con los 15 puntos de correspondencia usados para el registro con Gazebo." loading="lazy">
+        </figure>
+        <p>Con esos puntos, <code>register.py</code> calcula una transformación afín (<code>cv2.estimateAffine2D</code>) y su inversa.
+          Para las transformaciones del mundo al mapa uso <code>gzb2map</code> y del mapa al mundo con <code>map2gzb</code>.</p>
+      </article>
+      
+        <article class="content-panel" id="algoritmo">
+        <h2>Algoritmo</h2>
+        <p>Cada partícula es una suposición de dónde puede estar el robot: una posición <code>(x, y)</code> y una orientación <code>yaw</code>.</p>
+        <p>Al arrancar, se reparten 3000 partículas al azar (<code>N_MAX</code>) por las zonas libres del mapa. A partir de ahí, cada ciclo se ejecuta cada vez que el robot avanza 10 cm o gira 0,15 rad (<code>UPDATE_DIST</code> y <code>UPDATE_ANGLE</code>). 
+        Cada ciclo se compone por:</p>
+
+        <ol>
+          <li><strong>Predicción.</strong> Se mueven todas las partículas según la odometría.</li>
+          <li><strong>Corrección.</strong> Se compara qué partículas "explican" bien lo que está viendo el láser y les doy más peso.</li>
+          <li><strong>Remuestreo.</strong> Se copian las partículas buenas y se eliminan las malas con el algoritmo de la ruleta.</li>
+          <li><strong>Estimación.</strong> Con las probabilidades ya establecidas, se estima la posición del robot</li>
+        </ol>
+        <figure class="practice-figure">
+          <img class="p5-wide" src="docs/p5/ciclo-mcl.svg" alt="Esquema del ciclo del filtro en cuatro pasos: predicción con la odometría, corrección con el láser, remuestreo y estimación de la pose." loading="lazy">
+        </figure>
       </article>
 
-      <article class="content-panel">
-        <h2>Resultados y conclusiones</h2>
-        <p>
-          Pendiente de completar.
-        </p>
-        <div class="practice-nav">
-          <a class="button secondary" href="practica-4.html">Práctica anterior</a>
-          <a class="button" href="practica-6.html">Siguiente práctica</a>
+      <article class="content-panel" id="movimiento">
+        <h2>Modelo de movimiento</h2>
+        <p>Para mover las partículas, la odometría se utiliza a través del incremento de movimiento entre dos instantes consecutivos. Este incremento indica cuánto ha avanzado y cuánto ha girado el robot desde la última actualización del filtro, y es justo esa información la que se traslada a cada partícula.</p>
+        <p>La función <code>odom_increment</code> expresa ese incremento en los ejes del robot: avance, desplazamiento lateral y giro. Después, <code>move_particles</code> aplica ese mismo movimiento a cada partícula según su propia orientación.</p>
+        <p>Además, a cada partícula se le suma ruido gaussiano. Así no todas se mueven exactamente igual y la nube cubre un pequeño margen alrededor de cada posible posición. El ruido es proporcional al movimiento realizado: con desplazamientos pequeños la incertidumbre es baja, y aumenta cuanto más avanza o gira el robot.</p>
+        <div class="p5-formula">ruido_xy  = NOISE_XY_MIN  + NOISE_XY_K · distancia
+          = 0,02 m      + 0,3 · distancia
+
+ruido_yaw = NOISE_YAW_MIN + NOISE_YAW_K_TURN · |giro| + NOISE_YAW_K_MOVE · distancia
+          = 0,02 rad      + 0,2 · |giro|              + 0,1 · distancia</div>
+        <p>El término mínimo de 0,02 evita que, con el robot casi parado, todas las partículas copiadas en el remuestreo se queden en el mismo punto.</p>
+        <p>Entre actualizaciones, la pose estimada también se desplaza con la odometría (<code>move_pose</code>). Si solo se actualizara cada 10 cm, la aspiradora estimada avanzaría a saltos en la interfaz. De esta forma se mueve de manera continua y el láser la corrige en la siguiente actualización.</p>
+      </article>
+
+      <article class="content-panel" id="observacion">
+        <h2>Modelo de observación</h2>
+        <p>El modelo de observación es la parte central del filtro y se implementa en <code>compute_weights</code>. Para cada partícula se comprueba si las medidas del láser encajan con las paredes del mapa suponiendo que el robot estuviera en esa pose.</p>
+        <p>De los 180 haces del láser se usan 18, uno cada 10° (<code>BEAMS</code>). Es información suficiente y reduce el cálculo.</p>
+
+        <h3>Comparación de cada haz con las paredes</h3>
+        <p>Para cada haz se realizan dos pasos:</p>
+        <ol>
+          <li><strong>Cálculo del punto de choque.</strong> Desde la posición del láser, situado 0,139 m por delante del centro del robot (<code>LASER_OFFSET</code>), se avanza en la dirección del haz, según la orientación de la partícula, la distancia medida por el láser real.</li>
+          <li><strong>Distancia a la pared más cercana.</strong> Se consulta a qué distancia de una pared del mapa ha quedado ese punto (<code>dist_to_wall</code>). Esa distancia es el error del haz.</li>
+        </ol>
+        <p>El láser siempre mide hasta un obstáculo. Si la partícula está bien colocada, los puntos de choque caen sobre las paredes del mapa y el error es prácticamente nulo. Si está mal colocada, los puntos quedan en mitad de una habitación o fuera de la casa, y el error es grande.</p>
+        <figure class="practice-figure">
+          <img class="p5-wide" src="docs/p5/modelo-observacion.svg" alt="Dos partículas con las mismas medidas del láser: en la bien colocada los puntos de choque caen sobre las paredes, en la mal colocada caen lejos." loading="lazy">
+        </figure>
+
+        <h3>De los errores al peso</h3>
+        <p>Los errores al cuadrado de todos los haces de la partícula se suman y se convierten en un peso mediante una gaussiana:</p>
+        <div class="p5-formula">ángulo_haz = yaw + (b − 90)°
+choque     = posición_láser + distancia_medida · (cos ángulo_haz, sin ángulo_haz)
+error_haz  = distancia de "choque" a la pared más cercana
+peso       = exp( − Σ error_haz² / (2 · SIGMA_LASER²) ),   SIGMA_LASER = 0,3 m</div>
+        <p>A partir de la misma suma se obtiene el error medio por haz de cada partícula: la raíz de la media de los errores al cuadrado, en metros. El de la mejor partícula se utiliza para detectar si el robot está perdido.</p>
+        <p><code>SIGMA_LASER</code> fija la tolerancia del modelo. Un valor muy pequeño hace el filtro demasiado exigente y descarta partículas buenas por el ruido del láser. Un valor muy grande hace que todas las partículas parezcan igual de buenas.</p>
+        <p>El error de cada haz se limita a 0,5 m (<code>MAX_BEAM_ERROR</code>). Así, una lectura anómala, como un objeto que no aparece en el mapa o un reflejo, no anula una partícula que en el resto de haces encaja bien.</p>
+        <p>Las partículas situadas dentro de una pared reciben peso cero, y las lecturas vacías o superiores a 8 m (<code>MAX_RANGE</code>) se descartan.</p>
+        <p>La distancia se mide al borde entre zona libre y ocupada, no a cualquier píxel negro. En caso contrario, un punto que cayera dentro de una zona negra (fuera de la casa o en el interior de un mueble) contaría como un choque perfecto y favorecería partículas incorrectas.</p>
+      </article>
+
+      <article class="content-panel" id="ruleta">
+        <h2>Remuestreo: el algoritmo de la ruleta</h2>
+        <p>El remuestreo genera la población de la siguiente iteración a partir de los pesos: las partículas con más peso se copian más veces y las de menor peso desaparecen. Se implementa en dos funciones.</p>
+        <p><code>roulette(weights, n)</code> contiene la ruleta. Coloca los pesos de las partículas uno a continuación de otro, de forma que cada partícula ocupa un tramo de longitud igual a su peso. A continuación sitúa <code>n</code> marcas separadas 1/n, la primera en un punto aleatorio entre 0 y 1/n, y registra en qué tramo cae cada marca. Devuelve los índices de las partículas seleccionadas. Una partícula con mucho peso ocupa un tramo largo y recibe varias marcas; una con poco peso puede no recibir ninguna.</p>
+        <p>Se trata de la variante de baja varianza: utiliza un único número aleatorio y las marcas quedan distribuidas de manera uniforme, de modo que cada partícula recibe un número de copias proporcional a su peso, sin depender del azar en cada selección.</p>
+        <p><code>resample(grid, particles, weights, n)</code> llama a <code>roulette</code>, copia las partículas seleccionadas, sustituye un 2 % por partículas nuevas aleatorias (<code>RANDOM_FRACTION</code>) para no descartar otras zonas de la casa y asigna el mismo peso a todas para la siguiente iteración.</p>
+      </article>
+
+      <article class="content-panel" id="adaptativo">
+        <h2>Algoritmo adaptativo</h2>
+        <h3>Número de partículas</h3>
+        <p>Al inicio se necesitan muchas partículas para cubrir toda la casa, pero una vez localizado el robot bastan muchas menos. Para ajustar el tamaño de la población se mide la dispersión de la nube (<code>disp</code> en la consola), es decir, cuánto se separan las partículas entre sí.</p>
+        <ul>
+          <li>Si <code>disp</code> es menor de 0,5 m (<code>SPREAD_OK</code>), la nube está concentrada y el número de partículas se reduce un 20 %, hasta un mínimo de 300 (<code>N_MIN</code>).</li>
+          <li>En caso contrario, aumenta un 25 %, hasta un máximo de 3000 (<code>N_MAX</code>).</li>
+        </ul>
+        <p>En las pruebas, la población baja de 3000 a 300 partículas en unas diez actualizaciones, y a partir de ahí cada iteración es mucho más rápida.</p>
+
+        <h3>Detección de robot perdido y reseteo</h3>
+        <p>La dispersión de las partículas indica lo seguro que está el filtro, pero no si acierta. Hay zonas de la casa que, vistas desde el láser, son muy parecidas, por lo que la nube puede concentrarse en una posición equivocada y tener igualmente una dispersión baja. Hace falta, por tanto, otra medida que compruebe si la estimación es coherente con lo que ve el láser.</p>
+        <p>Esa medida es el error medio por haz (de la mejor partícula), que se obtiene en <code>compute_weights</code> durante el modelo de observación. Para cada partícula se colocan sobre el mapa los puntos de choque de sus haces y se mide a qué distancia queda cada uno de la pared más cercana. El error medio resume en un solo número cuánto se separan esos puntos de las paredes. De todas las partículas se guarda el menor de estos errores (<code>best_error</code>), que corresponde a la partícula que mejor encaja con el láser.</p>
+        <p>Cuando el robot está bien localizado, los puntos de la mejor partícula caen prácticamente sobre las paredes y su error es de pocos centímetros. Si, en cambio, ni siquiera la mejor partícula baja de 0,10 m (<code>LOST_ERROR</code>), ninguna de las hipótesis explica lo que mide el láser y se considera que el filtro está perdido. En ese caso el contador <code>perdido</code> aumenta en uno; en cuanto alguna partícula vuelve a encajar, el contador se pone a cero.</p>
+        <p>Si el contador llega a 8 actualizaciones seguidas (<code>LOST_UPDATES</code>), se resetea la población: <code>init_particles</code> reparte de nuevo 3000 partículas por las celdas libres de la casa y la localización empieza desde cero, igual que al arrancar. Se exige que el error alto se repita varias veces seguidas porque un único valor alto puede deberse a un fallo puntual, por ejemplo justo después de un giro rápido, cuando las partículas todavía no se han corregido. Resetear en ese momento supondría perder una localización que era correcta.</p>
+      </article>
+
+      <article class="content-panel" id="movimiento-robot">
+        <h2>Movimiento del robot</h2>
+        <p>Para que el filtro reciba información nueva, el robot debe desplazarse por la casa. Se utiliza un bump and go con tres estados (<code>bump_and_go</code>):</p>
+        <ol>
+          <li><strong>FORWARD.</strong> Avanza a 0,3 m/s. Si algún haz del cono frontal (31 haces) mide menos de 0,4 m, pasa a <code>BACK</code>.</li>
+          <li><strong>BACK.</strong> Retrocede a media velocidad durante 0,5 s y comprueba qué lado está más despejado.</li>
+          <li><strong>TURN.</strong> Gira hacia ese lado un ángulo aleatorio entre 90° y 162°. El sentido de giro se mantiene hasta terminar, y el giro acaba al alcanzar el ángulo objetivo o al sobrepasarlo.</li>
+        </ol>
+      </article>
+
+      <article class="content-panel" id="estimacion">
+        <h2>Estimación de la pose</h2>
+        <p>El filtro proporciona una nube de partículas con pesos, pero la interfaz solo permite dibujar una pose estimada. Se han probado tres formas de obtenerla:</p>
+        <div class="table-wrapper">
+          <table>
+            <thead><tr><th>Método</th><th>Función</th><th>Qué hace</th></tr></thead>
+            <tbody>
+              <tr><td>Media de todas</td><td><code>estimate_pose</code></td><td>Media ponderada de todas las partículas.</td></tr>
+              <tr><td>Mejor partícula</td><td><code>best_particle</code></td><td>Toma la partícula de mayor peso.</td></tr>
+              <tr class="p5-highlight"><td>Media de las 20 mejores</td><td><code>top_estimate</code></td><td>Media ponderada solo de las 20 partículas con más peso (<code>TOP_K</code>).</td></tr>
+            </tbody>
+          </table>
         </div>
+        <p>En las medias, el ángulo se promedia mediante seno y coseno: <code>atan2(Σ sin(yaw)·w, Σ cos(yaw)·w)</code>. Con una media aritmética, dos partículas orientadas a 3,1 y −3,1 rad, que apuntan prácticamente en la misma dirección, darían 0 rad, que es la dirección opuesta.</p>
+      </article>
+
+      <article class="content-panel" id="convergencia">
+        <h2>Convergencia</h2>
+        <p>Las siguientes capturas corresponden a una misma ejecución. Desde que aparecen las partículas hasta que el filtro queda localizado transcurren unos seis segundos.</p>
+        <figure class="practice-figure">
+          <div class="p5-sequence">
+            <figure>
+              <img src="docs/p5/convergencia-1.jpg" alt="Partículas azules repartidas uniformemente por toda la casa." loading="lazy">
+              <figcaption><strong>1. Inicio.</strong> 3000 partículas repartidas por toda la casa.</figcaption>
+            </figure>
+            <figure>
+              <img src="docs/p5/convergencia-2.jpg" alt="Varios grupos de partículas en distintas habitaciones." loading="lazy">
+              <figcaption><strong>2. Varias hipótesis.</strong> Sobreviven grupos en zonas parecidas.</figcaption>
+            </figure>
+            <figure>
+              <img src="docs/p5/convergencia-3.jpg" alt="Casi todas las partículas concentradas junto al robot." loading="lazy">
+              <figcaption><strong>3. Convergencia.</strong> Con el movimiento, solo un grupo sigue encajando.</figcaption>
+            </figure>
+            <figure>
+              <img src="docs/p5/convergencia-4.jpg" alt="Nube compacta de partículas sobre la aspiradora estimada." loading="lazy">
+              <figcaption><strong>4. Localizado.</strong> Nube compacta, con unas 300 partículas.</figcaption>
+            </figure>
+          </div>
+        </figure>
+        <figure class="practice-figure">
+          <img class="p5-medium" src="docs/p5/detalle-localizado.jpg" alt="Detalle de la aspiradora estimada con la nube de partículas azul a su lado." loading="lazy">
+          <figcaption>Detalle una vez localizado: la aspiradora estimada (gris) y la nube de partículas (azul).</figcaption>
+        </figure>
+        <p>Durante la ejecución, la nube se expande y se contrae en cada actualización. Es el comportamiento esperado del filtro: en la predicción se añade ruido y la nube se abre; en la corrección y el remuestreo se conservan las partículas que encajan y la nube vuelve a concentrarse.</p>
+      </article>
+
+      <article class="content-panel" id="resultados">
+        <h2>Resultados: vídeos</h2>
+        <p>Se grabó una ejecución de unos dos minutos con cada uno de los tres métodos de estimación de la pose.</p>
+        <div class="p5-video-grid">
+          <section class="p5-video-card">
+            <h3>Media de las 20 mejores</h3>
+            <p>Versión final.</p>
+            <video poster="docs/p5/poster-media-20.jpg" controls preload="metadata" aria-label="Ejecución con la estimación por media de las 20 mejores partículas."><source src="docs/p5/p5-media-20.mp4" type="video/mp4">Tu navegador no permite reproducir este vídeo. <a href="docs/p5/p5-media-20.mp4">Abrir vídeo</a>.</video>
+          </section>
+          <section class="p5-video-card">
+            <h3>Mejor partícula</h3>
+            <p>Incluye el reseteo innecesario.</p>
+            <video poster="docs/p5/poster-mejor-particula.jpg" controls preload="metadata" aria-label="Ejecución con la estimación por la mejor partícula."><source src="docs/p5/p5-mejor-particula.mp4" type="video/mp4">Tu navegador no permite reproducir este vídeo. <a href="docs/p5/p5-mejor-particula.mp4">Abrir vídeo</a>.</video>
+          </section>
+          <section class="p5-video-card">
+            <h3>Media de todas</h3>
+            <p>Más error de ángulo en los giros.</p>
+            <video poster="docs/p5/poster-media-todas.jpg" controls preload="metadata" aria-label="Ejecución con la estimación por media de todas las partículas."><source src="docs/p5/p5-media-todas.mp4" type="video/mp4">Tu navegador no permite reproducir este vídeo. <a href="docs/p5/p5-media-todas.mp4">Abrir vídeo</a>.</video>
+          </section>
+        </div>
+      </article>
+
+      <article class="content-panel" id="comparacion">
+        <h2>Comparación de los tres métodos</h2>
+        <p>En cada actualización, la consola muestra el error respecto a la pose real de Gazebo. Los valores de la tabla son una estimación aproximada a partir de esas salidas a lo largo de cada vídeo:</p>
+        <div class="table-wrapper">
+          <table>
+            <thead><tr><th>Método</th><th>Error habitual</th><th>En los giros</th><th>Comportamiento general</th></tr></thead>
+            <tbody>
+              <tr class="p5-highlight"><td>Media de las 20 mejores</td><td>~3–5 cm, 1–2°</td><td>hasta ~20–30 cm</td><td>La más estable y la más precisa en ángulo. Un único salto puntual de ~2,5 m.</td></tr>
+              <tr><td>Mejor partícula</td><td>~3–5 cm, 1–3°</td><td>hasta ~30–35 cm</td><td>Precisión similar, pero la estimación oscila más.</td></tr>
+              <tr><td>Media de todas</td><td>~5 cm, 3–6°</td><td>hasta ~30 cm y ~10°</td><td>Sin saltos, pero con más error de ángulo, sobre todo al girar.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Análisis</h3>
+        <ul>
+          <li><strong>Los tres métodos localizan correctamente.</strong> Una vez localizado, el error ronda los 4–5 cm. En posición apenas hay diferencias; donde se distinguen es en el ángulo y en la estabilidad. Como cada vídeo sigue un recorrido distinto, la comparación es orientativa.</li>
+          <li><strong>La convergencia es rápida.</strong> Con la mejor partícula, por ejemplo, el error pasa de 1,43 m en la primera actualización a 8 cm en la segunda.</li>
+          <li><strong>La media de todas tiene más error de ángulo</strong>, sobre todo cuando el robot gira sobre sí mismo: se desvía unos 6–10° durante todo el giro. Al girar, el ruido abre la nube en orientación y la media de toda la nube se ve arrastrada. A cambio, no presenta saltos grandes, porque una partícula aislada apenas influye en la media de 300.</li>
+          <li><strong>La mejor partícula</strong> es precisa, pero depende de una única partícula que cambia en cada actualización, por lo que la flecha estimada oscila más.</li>
+          <li><strong>La media de las 20 mejores</strong> es la más precisa en ángulo y la más estable, aunque presentó un salto puntual de unos 2,5 m. En esa actualización, partículas de otra zona de la casa quedaron entre las 20 mejores y la media cayó entre ambos grupos. En la siguiente actualización la estimación volvió a su posición.</li>
+          <li><strong>Tras los giros rápidos</strong>, el error aumenta en los tres métodos a 20–40 cm durante unas pocas actualizaciones y se corrige sin intervención.</li>
+        </ul>
+        <p>El método elegido es la <strong>media de las 20 mejores</strong>: combina la estabilidad de una media con el uso exclusivo de las partículas que mejor explican el láser.</p>
+
+      </article>
+
+      <article class="content-panel" id="problemas">
+        <h2>Problemas encontrados</h2>
+        <div class="table-wrapper">
+          <table>
+            <thead><tr><th>Problema</th><th>Causa</th><th>Solución</th></tr></thead>
+            <tbody>
+              <tr><td>Partículas fuera de la casa con mucho peso</td><td>Las zonas negras se interpretaban como "pared perfecta"</td><td>Medir la distancia al borde entre zona libre y ocupada</td></tr>
+              <tr><td>Oscilación del robot junto a las paredes</td><td>Cambios de sentido mientras el filtro bloqueaba el bucle</td><td>Sentido de giro fijo y marcha atrás temporizada</td></tr>
+              <tr><td>Partículas casi invisibles en la interfaz</td><td>Pesos tan pequeños que se dibujaban casi transparentes</td><td>Escalar los pesos para que el mayor valga 1</td></tr>
+              <tr><td>Estimación a saltos en la interfaz</td><td>Solo se actualizaba cada 10 cm</td><td>Desplazarla con la odometría entre actualizaciones</td></tr>
+              <tr><td>Convergencia a una posición equivocada</td><td>Zonas parecidas y ningún mecanismo de recuperación</td><td>Reseteo de la población cuando el robot está perdido</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </article>
+
+      <article class="content-panel" id="conclusiones">
+        <h2>Conclusiones</h2>
+        <p>La aspiradora se localiza de forma autónoma, sin conocer su posición inicial, en unas pocas actualizaciones. Una vez localizada, mantiene un error típico de unos 4 cm y uno o dos grados.</p>
+        <p>La práctica muestra cómo se complementan ambos elementos. La odometría sigue bien el movimiento a corto plazo, pero acumula deriva. El láser, por sí solo, no permite saber dónde está el robot, pero corrige esa deriva en cuanto reconoce la forma del entorno.</p>
+        <p>La parte adaptativa tiene un efecto claro en el rendimiento: empezar con 3000 partículas permite cubrir toda la casa, y reducirlas a 300 una vez localizado mantiene el filtro fluido. El reseteo actúa como mecanismo de seguridad cuando el filtro converge a una posición incorrecta.</p>
+        <h3>Posibles mejoras</h3>
+        <ul>
+          <li>Ajustar el umbral del reseteo con más pruebas para evitar reseteos innecesarios.</li>
+          <li>Comprobar, antes de promediar las 20 mejores partículas, que pertenecen a la misma zona, para evitar algunos saltos.</li>
+        </ul>
       </article>
     </section>
   </main>
 
   <footer>
-    <p>Robótica de Servicios · Diario de prácticas</p>
+    <p>Robótica de Servicio · Diario de prácticas</p>
     <p class="footer-small">© <span data-year></span></p>
   </footer>
 </body>

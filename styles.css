@@ -1082,3 +1082,191 @@ pre code {
     object-fit: cover;
   }
 }
+
+/* ===================== Práctica 4 ===================== */
+
+.p4-video-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem;align-items:stretch;margin:1.5rem 0 2rem}.p4-video-card{display:flex;flex-direction:column;min-width:0;padding:1rem;border:1px solid rgba(128,145,164,.28);border-radius:14px;box-sizing:border-box}.p4-video-card h4{margin:0 0 .8rem;font-size:1rem;line-height:1.4;min-height:2.8em}.p4-video-card .practice-figure{display:flex;flex:1;flex-direction:column;margin:0;padding:0;border:0;box-shadow:none}.p4-video-card video{display:block;width:100%!important;height:auto!important;aspect-ratio:4/5;object-fit:contain;background:#101820;border-radius:8px;box-sizing:border-box}.p4-video-card figcaption{flex:1;min-height:5.5em;font-size:.82rem;line-height:1.5;padding-top:.7rem}.p4-explanation{max-width:920px;margin:1.8rem auto}.p4-explanation img{display:block;border-radius:12px}.p4-explanation a{display:block}@media(max-width:760px){.p4-video-grid{grid-template-columns:1fr}.p4-video-card h4{min-height:0}.p4-video-card figcaption{min-height:0}.p4-video-card video{aspect-ratio:4/5;max-height:480px}}
+
+.p4-state-machine{width:100%;max-width:none;min-width:0;box-sizing:border-box;margin:1.8rem 0 2rem}
+.p4-state-machine img{width:100%;height:auto}
+.p4-state-machine a{max-width:100%}
+
+
+/* ===================== Práctica 5 ===================== */
+
+.p5-page .practice-content {
+  width: min(100% - 2rem, 1080px);
+  margin-inline: auto;
+}
+
+.p5-page .practice-hero {
+  padding-top: clamp(4rem, 9vw, 7rem);
+  padding-bottom: clamp(3.5rem, 7vw, 5.5rem);
+}
+
+.p5-page .practice-hero h1 {
+  max-width: 900px;
+}
+
+.p5-page .content-panel {
+  overflow: hidden;
+}
+
+.p5-page #objetivo {
+  border-top: 4px solid #64c5b6;
+}
+
+/* Figuras */
+.p5-page .practice-figure img.p5-wide {
+  max-width: 100%;
+  border: 0;
+  border-radius: 10px;
+}
+
+.p5-page .practice-figure img.p5-medium {
+  max-width: 620px;
+}
+
+/* Secuencia de convergencia */
+.p5-page .p5-sequence {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.9rem;
+  text-align: left;
+}
+
+.p5-page .p5-sequence figure {
+  margin: 0;
+}
+
+.p5-page .p5-sequence img {
+  width: 100%;
+  max-width: none;
+  border-radius: 10px;
+}
+
+.p5-page .p5-sequence figcaption {
+  margin-top: 0.4rem;
+  font-size: 0.86rem;
+  color: var(--muted);
+}
+
+.p5-page .p5-sequence figcaption strong {
+  color: var(--accent-dark);
+}
+
+/* Fórmulas */
+.p5-page .p5-formula {
+  margin: 1.2rem 0;
+  padding: 0.9rem 1.1rem;
+  border-left: 4px solid var(--accent);
+  border-radius: 0 12px 12px 0;
+  background: #f2f8f7;
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  font-size: 0.92rem;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-x: auto;
+}
+
+/* Tablas */
+.p5-page .table-wrapper {
+  margin: 1.4rem 0;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+
+.p5-page table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.93rem;
+}
+
+.p5-page th,
+.p5-page td {
+  padding: 0.65rem 0.9rem;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.p5-page thead th {
+  background: #e9f5f3;
+  color: var(--accent-dark);
+  font-weight: 700;
+}
+
+.p5-page tbody tr:last-child th,
+.p5-page tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.p5-page tbody tr.p5-highlight {
+  background: #f2faf8;
+}
+
+/* Vídeos */
+.p5-page .p5-video-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 1rem;
+  margin-top: 1.4rem;
+}
+
+.p5-page .p5-video-card {
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: linear-gradient(145deg, #fff, #f5faf9);
+}
+
+.p5-page .p5-video-card h3 {
+  margin: 0 0 0.25rem;
+  padding: 0;
+  border: 0;
+  color: var(--ink);
+  font-size: 1.04rem;
+}
+
+.p5-page .p5-video-card > p {
+  margin: 0 0 0.7rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.p5-page .p5-video-card video {
+  width: 100%;
+  height: auto;
+  display: block;
+  border-radius: 10px;
+  background: #000;
+}
+
+/* Nota destacada */
+.p5-page .p5-note {
+  margin: 1.4rem 0;
+  padding: 1rem 1.2rem;
+  border: 1px solid #f1d3a8;
+  border-radius: 14px;
+  background: #fff8ee;
+}
+
+.p5-page .p5-note strong {
+  color: #a85e18;
+}
+
+.p5-page #resultados {
+  background: linear-gradient(135deg, #fff, #f0f8f6);
+}
+
+@media (max-width: 640px) {
+  .p5-page .practice-content {
+    width: min(100% - 1rem, 1080px);
+  }
+
+  .p5-page .p5-sequence {
+    grid-template-columns: 1fr;
+  }
+}
