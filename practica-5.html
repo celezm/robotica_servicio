@@ -125,8 +125,7 @@ peso       = exp( − Σ error_haz² / (2 · SIGMA_LASER²) ),   SIGMA_LASER = 0
       <article class="content-panel" id="ruleta">
         <h2>Remuestreo: el algoritmo de la ruleta</h2>
         <p>El remuestreo genera la población de la siguiente iteración a partir de los pesos: las partículas con más peso se copian más veces y las de menor peso desaparecen. Se implementa en dos funciones.</p>
-        <p><code>roulette(weights, n)</code> contiene la ruleta. Coloca los pesos de las partículas uno a continuación de otro, de forma que cada partícula ocupa un tramo de longitud igual a su peso. A continuación sitúa <code>n</code> marcas separadas 1/n, la primera en un punto aleatorio entre 0 y 1/n, y registra en qué tramo cae cada marca. Devuelve los índices de las partículas seleccionadas. Una partícula con mucho peso ocupa un tramo largo y recibe varias marcas una con poco peso puede no recibir ninguna.</p>
-        <p>Se trata de la variante de baja varianza: utiliza un único número aleatorio y las marcas quedan distribuidas de manera uniforme, de modo que cada partícula recibe un número de copias proporcional a su peso, sin depender del azar en cada selección.</p>
+        <p><code>roulette(weights, n)</code> contiene la ruleta. Coloca los pesos de las partículas uno a continuación de otro, de forma que cada partícula ocupa un tramo de longitud igual a su peso. A continuación sitúa <code>n</code> marcas separadas 1/n, la primera en un punto aleatorio entre 0 y 1/n, y registra en qué tramo cae cada marca. Devuelve los índices de las partículas seleccionadas. Una partícula con mucho peso ocupa un tramo largo y recibe varias marcas, mientras que una con poco peso puede no recibir ninguna.</p>
         <p><code>resample(grid, particles, weights, n)</code> llama a <code>roulette</code>, copia las partículas seleccionadas, sustituye un 2 % por partículas nuevas aleatorias (<code>RANDOM_FRACTION</code>) para no descartar otras zonas de la casa y asigna el mismo peso a todas para la siguiente iteración.</p>
       </article>
 
@@ -228,7 +227,7 @@ peso       = exp( − Σ error_haz² / (2 · SIGMA_LASER²) ),   SIGMA_LASER = 0
           <table>
             <thead><tr><th>Método</th><th>Error habitual</th><th>En los giros</th><th>Comportamiento general</th></tr></thead>
             <tbody>
-              <tr class="p5-highlight"><td>Media de las 20 mejores</td><td>~3–5 cm, 1–2°</td><td>hasta ~20–30 cm</td><td>La más estable y la más precisa en ángulo. Un único salto puntual de ~2,5 m.</td></tr>
+              <tr class="p5-highlight"><td>Media de las 20 mejores</td><td>~3–5 cm, 1–2°</td><td>hasta ~20–30 cm</td><td>La más estable y la más precisa en ángulo.</td></tr>
               <tr><td>Mejor partícula</td><td>~3–5 cm, 1–3°</td><td>hasta ~30–35 cm</td><td>Precisión similar, pero la estimación oscila más.</td></tr>
               <tr><td>Media de todas</td><td>~5 cm, 3–6°</td><td>hasta ~30 cm y ~10°</td><td>Sin saltos, pero con más error de ángulo, sobre todo al girar.</td></tr>
             </tbody>
