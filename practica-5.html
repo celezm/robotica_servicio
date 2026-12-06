@@ -125,7 +125,7 @@ peso       = exp( − Σ error_haz² / (2 · SIGMA_LASER²) ),   SIGMA_LASER = 0
       <article class="content-panel" id="ruleta">
         <h2>Remuestreo: el algoritmo de la ruleta</h2>
         <p>El remuestreo genera la población de la siguiente iteración a partir de los pesos: las partículas con más peso se copian más veces y las de menor peso desaparecen. Se implementa en dos funciones.</p>
-        <p><code>roulette(weights, n)</code> contiene la ruleta. Coloca los pesos de las partículas uno a continuación de otro, de forma que cada partícula ocupa un tramo de longitud igual a su peso. A continuación sitúa <code>n</code> marcas separadas 1/n, la primera en un punto aleatorio entre 0 y 1/n, y registra en qué tramo cae cada marca. Devuelve los índices de las partículas seleccionadas. Una partícula con mucho peso ocupa un tramo largo y recibe varias marcas; una con poco peso puede no recibir ninguna.</p>
+        <p><code>roulette(weights, n)</code> contiene la ruleta. Coloca los pesos de las partículas uno a continuación de otro, de forma que cada partícula ocupa un tramo de longitud igual a su peso. A continuación sitúa <code>n</code> marcas separadas 1/n, la primera en un punto aleatorio entre 0 y 1/n, y registra en qué tramo cae cada marca. Devuelve los índices de las partículas seleccionadas. Una partícula con mucho peso ocupa un tramo largo y recibe varias marcas una con poco peso puede no recibir ninguna.</p>
         <p>Se trata de la variante de baja varianza: utiliza un único número aleatorio y las marcas quedan distribuidas de manera uniforme, de modo que cada partícula recibe un número de copias proporcional a su peso, sin depender del azar en cada selección.</p>
         <p><code>resample(grid, particles, weights, n)</code> llama a <code>roulette</code>, copia las partículas seleccionadas, sustituye un 2 % por partículas nuevas aleatorias (<code>RANDOM_FRACTION</code>) para no descartar otras zonas de la casa y asigna el mismo peso a todas para la siguiente iteración.</p>
       </article>
@@ -143,7 +143,7 @@ peso       = exp( − Σ error_haz² / (2 · SIGMA_LASER²) ),   SIGMA_LASER = 0
         <h3>Detección de robot perdido y reseteo</h3>
         <p>La dispersión de las partículas indica lo seguro que está el filtro, pero no si acierta. Hay zonas de la casa que, vistas desde el láser, son muy parecidas, por lo que la nube puede concentrarse en una posición equivocada y tener igualmente una dispersión baja. Hace falta, por tanto, otra medida que compruebe si la estimación es coherente con lo que ve el láser.</p>
         <p>Esa medida es el error medio por haz (de la mejor partícula), que se obtiene en <code>compute_weights</code> durante el modelo de observación. Para cada partícula se colocan sobre el mapa los puntos de choque de sus haces y se mide a qué distancia queda cada uno de la pared más cercana. El error medio resume en un solo número cuánto se separan esos puntos de las paredes. De todas las partículas se guarda el menor de estos errores (<code>best_error</code>), que corresponde a la partícula que mejor encaja con el láser.</p>
-        <p>Cuando el robot está bien localizado, los puntos de la mejor partícula caen prácticamente sobre las paredes y su error es de pocos centímetros. Si, en cambio, ni siquiera la mejor partícula baja de 0,10 m (<code>LOST_ERROR</code>), ninguna de las hipótesis explica lo que mide el láser y se considera que el filtro está perdido. En ese caso el contador <code>perdido</code> aumenta en uno; en cuanto alguna partícula vuelve a encajar, el contador se pone a cero.</p>
+        <p>Cuando el robot está bien localizado, los puntos de la mejor partícula caen prácticamente sobre las paredes y su error es de pocos centímetros. Si, en cambio, ni siquiera la mejor partícula baja de 0,10 m (<code>LOST_ERROR</code>), ninguna de las hipótesis explica lo que mide el láser y se considera que el filtro está perdido. En ese caso el contador <code>perdido</code> aumenta en uno en cuanto alguna partícula vuelve a encajar, el contador se pone a cero.</p>
         <p>Si el contador llega a 8 actualizaciones seguidas (<code>LOST_UPDATES</code>), se resetea la población: <code>init_particles</code> reparte de nuevo 3000 partículas por las celdas libres de la casa y la localización empieza desde cero, igual que al arrancar. Se exige que el error alto se repita varias veces seguidas porque un único valor alto puede deberse a un fallo puntual, por ejemplo justo después de un giro rápido, cuando las partículas todavía no se han corregido. Resetear en ese momento supondría perder una localización que era correcta.</p>
       </article>
 
@@ -196,11 +196,7 @@ peso       = exp( − Σ error_haz² / (2 · SIGMA_LASER²) ),   SIGMA_LASER = 0
             </figure>
           </div>
         </figure>
-        <figure class="practice-figure">
-          <img class="p5-medium" src="docs/p5/detalle-localizado.jpg" alt="Detalle de la aspiradora estimada con la nube de partículas azul a su lado." loading="lazy">
-          <figcaption>Detalle una vez localizado: la aspiradora estimada (gris) y la nube de partículas (azul).</figcaption>
-        </figure>
-        <p>Durante la ejecución, la nube se expande y se contrae en cada actualización. Es el comportamiento esperado del filtro: en la predicción se añade ruido y la nube se abre; en la corrección y el remuestreo se conservan las partículas que encajan y la nube vuelve a concentrarse.</p>
+        <p>Durante la ejecución, la nube se expande y se contrae en cada actualización. Es el comportamiento esperado del filtro: en la predicción se añade ruido y la nube se abre en la corrección y el remuestreo se conservan las partículas que encajan y la nube vuelve a concentrarse.</p>
       </article>
 
       <article class="content-panel" id="resultados">
@@ -241,7 +237,7 @@ peso       = exp( − Σ error_haz² / (2 · SIGMA_LASER²) ),   SIGMA_LASER = 0
 
         <h3>Análisis</h3>
         <ul>
-          <li><strong>Los tres métodos localizan correctamente.</strong> Una vez localizado, el error ronda los 4–5 cm. En posición apenas hay diferencias; donde se distinguen es en el ángulo y en la estabilidad. Como cada vídeo sigue un recorrido distinto, la comparación es orientativa.</li>
+          <li><strong>Los tres métodos localizan correctamente.</strong> Una vez localizado, el error ronda los 4–5 cm. En posición apenas hay diferencias donde se distinguen es en el ángulo y en la estabilidad. Como cada vídeo sigue un recorrido distinto, la comparación es orientativa.</li>
           <li><strong>La convergencia es rápida.</strong> Con la mejor partícula, por ejemplo, el error pasa de 1,43 m en la primera actualización a 8 cm en la segunda.</li>
           <li><strong>La media de todas tiene más error de ángulo</strong>, sobre todo cuando el robot gira sobre sí mismo: se desvía unos 6–10° durante todo el giro. Al girar, el ruido abre la nube en orientación y la media de toda la nube se ve arrastrada. A cambio, no presenta saltos grandes, porque una partícula aislada apenas influye en la media de 300.</li>
           <li><strong>La mejor partícula</strong> es precisa, pero depende de una única partícula que cambia en cada actualización, por lo que la flecha estimada oscila más.</li>
