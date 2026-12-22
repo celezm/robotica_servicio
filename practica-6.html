@@ -40,16 +40,8 @@
 
       <article class="content-panel" id="objetivo">
         <h2>Objetivo</h2>
-        <p>En esta práctica el coche tiene que seguir la línea roja sin ningún controlador programado a mano, solo con una red neuronal. La idea es sencilla: la imagen de la cámara entra en la red y la red devuelve directamente la velocidad lineal <code>v</code> y la angular <code>w</code>. Para que aprenda a hacerlo, se entrena copiando lo que hace un siguelíneas experto, lo que se conoce como behavior cloning.</p>
+        <p>En esta práctica el coche tiene que seguir la línea roja sin ningún controlador programado a mano, solo con una red neuronal. La idea es sencilla: la imagen de la cámara entra en la red y la red devuelve directamente la velocidad lineal <code>v</code> y la angular <code>w</code>. Para que aprenda a hacerlo, se entrena copiando lo que hace un siguelíneas experto, lo que se conoce como imitation learning.</p>
         <p>Quise ver qué pesaba más, la red o los datos, así que entrené dos redes muy distintas, PilotNet desde cero y una ResNet-18 preentrenada, con tres datasets diferentes. Todas las probé en Simple circuit, que dejé fuera de mis datos de entrenamiento a propósito.</p>
-        <p>A grandes rasgos, lo que hice fue:</p>
-        <ol>
-          <li>programar un siguelíneas experto, un PID que sigue la línea,</li>
-          <li>grabar con él imágenes y velocidades desde el docker de Unibotics,</li>
-          <li>balancear los datasets,</li>
-          <li>entrenar las redes y exportarlas a ONNX,</li>
-          <li>probarlas en Unibotics y en el simulador y comparar los resultados.</li>
-        </ol>
       </article>
 
       <article class="content-panel" id="experto">
@@ -58,7 +50,7 @@
         <ul>
           <li>Pasa la imagen a HSV y se queda solo con los píxeles rojos.</li>
           <li>En una franja cercana al coche (del 55 % al 85 % de la altura) busca el centro de la línea. El error es cuánto se aleja ese centro del centro de la imagen, entre −1 y 1.</li>
-          <li>El giro sale de ese error con un PD, <code>w = 2,5 · error + 4 · (error − error anterior)</code>, limitado a ±2,5.</li>
+          <li>El giro sale de ese error con un PD, <code>w = 2,5 * error + 4 * (error − error anterior)</code>, limitado a ±2,5.</li>
           <li>Más lejos, justo debajo del horizonte, mira si se acerca una curva. Cuanto más desplazada ve la línea ahí, más frena: va a 7 en las rectas y baja hasta 4 en las curvas más cerradas.</li>
           <li>Si pierde la línea, frena y gira hacia el lado donde la vio por última vez.</li>
         </ul>
@@ -66,19 +58,16 @@
 w = float(np.clip(KP * error + KD * (error - prev_error), -W_MAX, W_MAX))
 curve = max(abs((half - cx_far) / half), abs(error))
 v = V_MAX - (V_MAX - V_MIN) * min(1.0, curve * 2)</code></pre>
-        <p>Un detalle que me dio guerra: la cámara da 20 imágenes por segundo, pero el bucle va más rápido, así que muchas veces se procesaba la misma imagen dos veces. Con eso el término derivativo salía 0 una y otra vez y el coche oscilaba más. Lo resolví haciendo que el siguelíneas experto solo calcule cuando llega una imagen nueva.</p>
-        <p>Si el siguelíneas experto conduce siempre perfecto, la red nunca ve qué hacer cuando se desvía. Por eso añadí perturbaciones: de vez en cuando el coche gira con algo de ruido durante unas iteraciones, pero lo que se guarda es el giro que habría dado el siguelíneas experto. Así el dataset también enseña a volver a la línea.</p>
       </article>
 
       <article class="content-panel" id="grabacion">
         <h2>2. Grabación del dataset desde el docker</h2>
         <p>El código del siguelíneas experto se pega en el editor de Unibotics y corre dentro del docker de RoboticsAcademy. El problema es cómo sacar luego las imágenes de ahí. La solución más cómoda fue lanzar el docker con un volumen, una carpeta de mi PC que dentro del contenedor se ve como <code>/root/my_dataset</code>:</p>
         <pre class="code-block"><code>mkdir -p ~/p6_dataset
-docker run -it --name p6 --gpus all --device /dev/dri \
+docker run -it --name p6 \
   -v ~/p6_dataset:/root/my_dataset \
   -p 7164:7164 -p 6080:6080 -p 6081:6081 -p 6082:6082 -p 1108:1108 -p 7163:7163 \
   jderobot/robotics-backend:latest</code></pre>
-        <p>Las opciones <code>--gpus all --device /dev/dri</code> no son decorativas: sin ellas Gazebo no usaba la gráfica y la cámara se quedaba en unas 12 imágenes por segundo en lugar de 20.</p>
         <p><code>collect_dataset.py</code> conduce con el siguelíneas experto y, mientras tanto, guarda cada imagen en <code>/root/my_dataset/images/</code> y su <code>v</code> y su <code>w</code> en <code>data.csv</code>. Gracias al volumen, las fotos van apareciendo directamente en <code>~/p6_dataset</code> de mi PC, sin copiar nada a mano.</p>
         <pre class="code-block"><code>image,v,w
 images/montmelo_circuit-1797586157.59.png,6.474,-0.21935</code></pre>
@@ -210,32 +199,32 @@ docker exec p6 cp /workspace/binaries/pilotnet_p6dataset.onnx /workspace/binarie
         <h3>Vídeos en Simple circuit</h3>
         <div class="p5-video-grid">
           <section class="p5-video-card">
-            <h3>PilotNet · dataset propio</h3>
+            <h3>PilotNet - dataset propio</h3>
             <p>Unos 80 s por vuelta.</p>
             <video poster="docs/p6/poster-dataset-propio.jpg" controls preload="metadata" aria-label="PilotNet entrenada con el dataset propio dando una vuelta a Simple circuit."><source src="docs/p6/p6-dataset-propio.mp4" type="video/mp4">Tu navegador no permite reproducir este vídeo. <a href="docs/p6/p6-dataset-propio.mp4">Abrir vídeo</a>.</video>
           </section>
           <section class="p5-video-card">
-            <h3>PilotNet · dataset Follow-Line</h3>
+            <h3>PilotNet - dataset Follow-Line</h3>
             <p>Unos 120 s por vuelta.</p>
             <video poster="docs/p6/poster-dataset-followline.jpg" controls preload="metadata" aria-label="PilotNet entrenada con el dataset Follow-Line dando una vuelta a Simple circuit."><source src="docs/p6/p6-dataset-followline.mp4" type="video/mp4">Tu navegador no permite reproducir este vídeo. <a href="docs/p6/p6-dataset-followline.mp4">Abrir vídeo</a>.</video>
           </section>
           <section class="p5-video-card">
-            <h3>PilotNet · dataset antiguo</h3>
+            <h3>PilotNet - dataset antiguo</h3>
             <p>Unos 95 s por vuelta.</p>
             <video poster="docs/p6/poster-dataset-antiguo.jpg" controls preload="metadata" aria-label="PilotNet entrenada con el dataset antiguo balanceado dando una vuelta a Simple circuit."><source src="docs/p6/p6-dataset-antiguo.mp4" type="video/mp4">Tu navegador no permite reproducir este vídeo. <a href="docs/p6/p6-dataset-antiguo.mp4">Abrir vídeo</a>.</video>
           </section>
           <section class="p5-video-card">
-            <h3>ResNet-18 · dataset propio</h3>
+            <h3>ResNet-18 - dataset propio</h3>
             <p>Unos 70 s por vuelta, zigzaguea al cruzar la meta.</p>
             <video poster="docs/p6/poster-resnet18.jpg" controls preload="metadata" aria-label="ResNet-18 preentrenada y ajustada con el dataset propio dando una vuelta a Simple circuit."><source src="docs/p6/p6-resnet18.mp4" type="video/mp4">Tu navegador no permite reproducir este vídeo. <a href="docs/p6/p6-resnet18.mp4">Abrir vídeo</a>.</video>
           </section>
           <section class="p5-video-card">
-            <h3>ResNet-18 · dataset Follow-Line</h3>
+            <h3>ResNet-18 - dataset Follow-Line</h3>
             <p>Unos 103 s por vuelta, también desplazada respecto a la línea.</p>
             <video poster="docs/p6/poster-resnet18-followline.jpg" controls preload="metadata" aria-label="ResNet-18 preentrenada y ajustada con el dataset Follow-Line dando una vuelta a Simple circuit."><source src="docs/p6/p6-resnet18-followline.mp4" type="video/mp4">Tu navegador no permite reproducir este vídeo. <a href="docs/p6/p6-resnet18-followline.mp4">Abrir vídeo</a>.</video>
           </section>
           <section class="p5-video-card">
-            <h3>ResNet-18 · dataset antiguo</h3>
+            <h3>ResNet-18 - dataset antiguo</h3>
             <p>Unos 105 s por vuelta, pero conduce desplazada respecto a la línea.</p>
             <video poster="docs/p6/poster-resnet18-antiguo.jpg" controls preload="metadata" aria-label="ResNet-18 preentrenada y ajustada con el dataset antiguo dando una vuelta a Simple circuit."><source src="docs/p6/p6-resnet18-antiguo.mp4" type="video/mp4">Tu navegador no permite reproducir este vídeo. <a href="docs/p6/p6-resnet18-antiguo.mp4">Abrir vídeo</a>.</video>
           </section>
@@ -266,18 +255,18 @@ docker exec p6 cp /workspace/binaries/pilotnet_p6dataset.onnx /workspace/binarie
           <table>
             <thead><tr><th>Circuito</th><th>Modelo</th><th>Tiempo (s)</th><th>Error medio</th><th>Error máx</th><th>Oscilación</th></tr></thead>
             <tbody>
-              <tr class="p5-highlight"><td rowspan="3">Simple</td><td>PilotNet · propio</td><td>74,2</td><td>0,12</td><td>0,54</td><td>0,07</td></tr>
-              <tr><td>PilotNet · Follow-Line</td><td>111,2</td><td>0,13</td><td>0,46</td><td>0,06</td></tr>
-              <tr><td>ResNet-18 · propio</td><td>76,6</td><td>0,14</td><td>0,75</td><td>0,12</td></tr>
-              <tr class="p5-highlight"><td rowspan="3">Montmeló</td><td>PilotNet · propio</td><td>127,8</td><td>0,13</td><td>0,97</td><td>0,11</td></tr>
-              <tr><td>PilotNet · Follow-Line</td><td>211,5</td><td>0,19</td><td>0,68</td><td>0,04</td></tr>
-              <tr><td>ResNet-18 · propio</td><td>129,8</td><td>0,14</td><td>0,81</td><td>0,13</td></tr>
-              <tr class="p5-highlight"><td rowspan="3">Montreal</td><td>PilotNet · propio</td><td>236,9</td><td>0,09</td><td>0,80</td><td>0,14</td></tr>
-              <tr><td>PilotNet · Follow-Line</td><td>354,5</td><td>0,12</td><td>0,49</td><td>0,04</td></tr>
-              <tr><td>ResNet-18 · propio</td><td>238,0</td><td>0,10</td><td>0,80</td><td>0,15</td></tr>
-              <tr class="p5-highlight"><td rowspan="3">Nürburgring</td><td>PilotNet · propio</td><td>106,1</td><td>0,15</td><td>0,73</td><td>0,12</td></tr>
-              <tr><td>PilotNet · Follow-Line</td><td>169,4</td><td>0,17</td><td>0,86</td><td>0,05</td></tr>
-              <tr><td>ResNet-18 · propio</td><td>108,1</td><td>0,17</td><td>0,78</td><td>0,18</td></tr>
+              <tr class="p5-highlight"><td rowspan="3">Simple</td><td>PilotNet - propio</td><td>74,2</td><td>0,12</td><td>0,54</td><td>0,07</td></tr>
+              <tr><td>PilotNet - Follow-Line</td><td>111,2</td><td>0,13</td><td>0,46</td><td>0,06</td></tr>
+              <tr><td>ResNet-18 - propio</td><td>76,6</td><td>0,14</td><td>0,75</td><td>0,12</td></tr>
+              <tr class="p5-highlight"><td rowspan="3">Montmeló</td><td>PilotNet - propio</td><td>127,8</td><td>0,13</td><td>0,97</td><td>0,11</td></tr>
+              <tr><td>PilotNet - Follow-Line</td><td>211,5</td><td>0,19</td><td>0,68</td><td>0,04</td></tr>
+              <tr><td>ResNet-18 - propio</td><td>129,8</td><td>0,14</td><td>0,81</td><td>0,13</td></tr>
+              <tr class="p5-highlight"><td rowspan="3">Montreal</td><td>PilotNet - propio</td><td>236,9</td><td>0,09</td><td>0,80</td><td>0,14</td></tr>
+              <tr><td>PilotNet - Follow-Line</td><td>354,5</td><td>0,12</td><td>0,49</td><td>0,04</td></tr>
+              <tr><td>ResNet-18 - propio</td><td>238,0</td><td>0,10</td><td>0,80</td><td>0,15</td></tr>
+              <tr class="p5-highlight"><td rowspan="3">Nürburgring</td><td>PilotNet - propio</td><td>106,1</td><td>0,15</td><td>0,73</td><td>0,12</td></tr>
+              <tr><td>PilotNet - Follow-Line</td><td>169,4</td><td>0,17</td><td>0,86</td><td>0,05</td></tr>
+              <tr><td>ResNet-18 - propio</td><td>108,1</td><td>0,17</td><td>0,78</td><td>0,18</td></tr>
             </tbody>
           </table>
         </div>
@@ -295,7 +284,7 @@ docker exec p6 cp /workspace/binaries/pilotnet_p6dataset.onnx /workspace/binarie
 
       <article class="content-panel" id="conclusiones">
         <h2>Conclusiones</h2>
-        <p>Las seis redes dan la vuelta a Simple circuit solas y sin perder la línea, aunque las entrenadas con mi dataset y con el antiguo nunca lo habían visto. Donde se diferencian es en el estilo, y eso tiene sentido: en behavior cloning la red aprende a conducir como su siguelíneas experto, con sus virtudes y también con sus defectos.</p>
+        <p>Las seis redes dan la vuelta a Simple circuit solas y sin perder la línea, aunque las entrenadas con mi dataset y con el antiguo nunca lo habían visto. Donde se diferencian es en el estilo, y eso tiene sentido: en imitation learning la red aprende a conducir como su siguelíneas experto, con sus virtudes y también con sus defectos.</p>
         <p>Lo que más me ha sorprendido es que lo que de verdad cambia el resultado es el siguelíneas experto y la calidad de los datos, mucho más que la red o el número de imágenes. Con un siguelíneas experto rápido y solo 4.050 imágenes bien balanceadas salió el modelo más rápido, y para eso una red pequeña como PilotNet es más que suficiente.</p>
       </article>
 
