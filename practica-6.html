@@ -41,12 +41,12 @@
       <article class="content-panel" id="objetivo">
         <h2>Objetivo</h2>
         <p>En esta práctica el coche tiene que seguir la línea roja sin ningún controlador programado a mano, solo con una red neuronal. La idea es sencilla: la imagen de la cámara entra en la red y la red devuelve directamente la velocidad lineal <code>v</code> y la angular <code>w</code>. Para que aprenda a hacerlo, se entrena copiando lo que hace un siguelíneas experto, lo que se conoce como imitation learning.</p>
-        <p>Quise ver qué pesaba más, la red o los datos, así que entrené dos redes muy distintas, PilotNet desde cero y una ResNet-18 preentrenada, con tres datasets diferentes. Todas las probé en Simple circuit, que dejé fuera de mis datos de entrenamiento a propósito.</p>
+        <p>Para esta práctica entrené dos redes muy distintas, PilotNet desde cero y una ResNet-18 preentrenada, con tres datasets diferentes. Todas las probé en Simple circuit, que dejé fuera de mis datos de entrenamiento a propósito.</p>
       </article>
 
       <article class="content-panel" id="experto">
-        <h2>1. El siguelíneas experto: un PID</h2>
-        <p>Antes de enseñar a conducir a una red, hace falta alguien que conduzca bien y del que pueda aprender. Ese es el siguelíneas experto, un controlador PID que funciona así:</p>
+        <h2>1. El siguelíneas experto</h2>
+        <p>Para obtener datos, he creado un siguelineas "experto" para recorrer el resto de circuitos, su funcionamiento es el siguiente:</p>
         <ul>
           <li>Pasa la imagen a HSV y se queda solo con los píxeles rojos.</li>
           <li>En una franja cercana al coche (del 55 % al 85 % de la altura) busca el centro de la línea. El error es cuánto se aleja ese centro del centro de la imagen, entre −1 y 1.</li>
@@ -148,7 +148,7 @@ python3 datasets/balance_dataset.py</code></pre>
         <p>Es la red que diseñó NVIDIA justo para esto, conducir a partir de una cámara. Tiene 5 capas convolucionales y 4 densas (100, 50, 10 y 2 neuronas), a las que añadí BatchNorm y dropout. Es pequeña, unos 250.000 parámetros, y se entrena desde cero, partiendo de pesos aleatorios.</p>
 
         <h3>ResNet-18 preentrenada</h3>
-        <p>Para comparar, quise probar una red grande que ya supiera «ver»: una ResNet-18 con los pesos de ImageNet, unos 11 millones de parámetros. Le quité la última capa, que clasificaba 1.000 tipos de objetos, y le puse una nueva que devuelve <code>[v, w]</code>. Luego la ajusté con cada dataset (<em>fine-tuning</em>). La capa nueva aprende con el learning rate normal y el resto de la red 10 veces más despacio, para que no olvide lo que ya sabía. El paso a RGB y la normalización de ImageNet los metí dentro de la red, así que desde fuera se usa igual que PilotNet.</p>
+        <p>Para comparar, quise probar con otro tipo de red: una ResNet-18 con los pesos de ImageNet, unos 11 millones de parámetros. Le quité la última capa, que clasificaba 1.000 tipos de objetos, y le puse una nueva que devuelve <code>[v, w]</code>. Luego la ajusté con cada dataset (<em>fine-tuning</em>). La capa nueva aprende con el learning rate normal y el resto de la red 10 veces más despacio, para que no olvide lo que ya sabía. El paso a RGB y la normalización de ImageNet los metí dentro de la red, así que desde fuera se usa igual que PilotNet.</p>
 
         <h3>Entrenamiento</h3>
         <ul>
@@ -191,7 +191,7 @@ PATIENCE = 12                         # épocas sin mejorar antes de parar</code
 
       <article class="content-panel" id="unibotics">
         <h2>5. Prueba en Unibotics</h2>
-        <p>Para probar los modelos pego <code>main.py</code> en el editor de Unibotics. En cada iteración se coge la imagen, se prepara igual que en el entrenamiento, se pasa a la red con onnxruntime y se envían al coche la <code>v</code> y la <code>w</code> que salen. Además se suaviza un poco el giro y, como red de seguridad, si no se ve nada rojo en la parte de abajo de la imagen el coche frena y gira hacia donde vio la línea por última vez.</p>
+        <p>En unibotics, en cada iteración se coge la imagen, se prepara igual que en el entrenamiento, se pasa a la red con onnxruntime y se envían al coche la <code>v</code> y la <code>w</code> que salen. Además se suaviza un poco el giro y, como red de seguridad, si no se ve nada rojo en la parte de abajo de la imagen el coche frena y gira hacia donde vio la línea por última vez.</p>
         <p>Los modelos se copian a una carpeta del docker que no se borra al pulsar Play. Así, para cambiar de modelo basta con sustituir <code>model.onnx</code>:</p>
         <pre class="code-block"><code>docker cp modelos_onnx/pilotnet_p6dataset.onnx p6:/workspace/binaries/pilotnet_p6dataset.onnx
 docker exec p6 cp /workspace/binaries/pilotnet_p6dataset.onnx /workspace/binaries/model.onnx</code></pre>
@@ -249,29 +249,6 @@ docker exec p6 cp /workspace/binaries/pilotnet_p6dataset.onnx /workspace/binarie
           </table>
         </div>
 
-        <h3>En el simulador</h3>
-        <p>Para tener números más precisos, evalué también tres de los modelos con un script que conduce el coche dentro del docker y mide una vuelta en cada circuito. El error es la distancia de la línea al centro de la imagen (0 si va centrada, 1 si está en el borde) y la oscilación es cuánto cambia <code>w</code> de media entre imágenes. En todas las columnas, cuanto más bajo, mejor.</p>
-        <div class="table-wrapper">
-          <table>
-            <thead><tr><th>Circuito</th><th>Modelo</th><th>Tiempo (s)</th><th>Error medio</th><th>Error máx</th><th>Oscilación</th></tr></thead>
-            <tbody>
-              <tr class="p5-highlight"><td rowspan="3">Simple</td><td>PilotNet - propio</td><td>74,2</td><td>0,12</td><td>0,54</td><td>0,07</td></tr>
-              <tr><td>PilotNet - Follow-Line</td><td>111,2</td><td>0,13</td><td>0,46</td><td>0,06</td></tr>
-              <tr><td>ResNet-18 - propio</td><td>76,6</td><td>0,14</td><td>0,75</td><td>0,12</td></tr>
-              <tr class="p5-highlight"><td rowspan="3">Montmeló</td><td>PilotNet - propio</td><td>127,8</td><td>0,13</td><td>0,97</td><td>0,11</td></tr>
-              <tr><td>PilotNet - Follow-Line</td><td>211,5</td><td>0,19</td><td>0,68</td><td>0,04</td></tr>
-              <tr><td>ResNet-18 - propio</td><td>129,8</td><td>0,14</td><td>0,81</td><td>0,13</td></tr>
-              <tr class="p5-highlight"><td rowspan="3">Montreal</td><td>PilotNet - propio</td><td>236,9</td><td>0,09</td><td>0,80</td><td>0,14</td></tr>
-              <tr><td>PilotNet - Follow-Line</td><td>354,5</td><td>0,12</td><td>0,49</td><td>0,04</td></tr>
-              <tr><td>ResNet-18 - propio</td><td>238,0</td><td>0,10</td><td>0,80</td><td>0,15</td></tr>
-              <tr class="p5-highlight"><td rowspan="3">Nürburgring</td><td>PilotNet - propio</td><td>106,1</td><td>0,15</td><td>0,73</td><td>0,12</td></tr>
-              <tr><td>PilotNet - Follow-Line</td><td>169,4</td><td>0,17</td><td>0,86</td><td>0,05</td></tr>
-              <tr><td>ResNet-18 - propio</td><td>108,1</td><td>0,17</td><td>0,78</td><td>0,18</td></tr>
-            </tbody>
-          </table>
-        </div>
-        <p>Los tres completan los cuatro circuitos sin perder la línea en ningún momento. En la web las vueltas salen algo más lentas que aquí, seguramente porque la web además tiene que dibujar Gazebo.</p>
-
         <h3>Análisis</h3>
         <ul>
           <li><strong>Cada red conduce como su siguelíneas experto.</strong> Con mi dataset las dos redes van rápidas (70–80 s), con el antiguo van más despacio (95–105 s) y con Follow-Line son las más lentas (103–120 s). Es el mismo orden que la velocidad de los siguelíneas expertos en la tabla del apartado 3.</li>
@@ -308,7 +285,7 @@ docker exec p6 cp /workspace/binaries/pilotnet_p6dataset.onnx /workspace/binarie
     ├── resnet18_followline.onnx
     └── resnet18_p6dataset.onnx</code></pre>
         <ul>
-          <li><code>main.py</code>: se pega en el editor de Unibotics y conduce con el modelo ONNX que haya en <code>/workspace/binaries/model.onnx</code>.</li>
+          <li><code>main.py</code>: Conducc con el modelo ONNX que haya en <code>/workspace/binaries/model.onnx</code>.</li>
           <li><code>siguelineas_experto/collect_dataset.py</code>: el siguelíneas experto (un PID) que sigue la línea y graba cada imagen con su <code>v</code> y su <code>w</code>.</li>
           <li><code>datasets/balance_dataset.py</code>: balancea un dataset por tipo de tramo y lado. Usa <code>horizon_check.py</code> para descartar las imágenes con el coche inclinado o fuera de pista.</li>
           <li><code>datasets/select_from_csv.py</code>: elige con el CSV las imágenes del dataset antiguo que entran en el balanceo, para descargar solo esas.</li>
