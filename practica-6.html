@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Práctica 6 de Robótica de Servicios.">
+  <meta name="description" content="Práctica 6 de Robótica de Servicios: control visual end-to-end con PilotNet y ResNet-18 entrenadas con tres datasets.">
   <title>Práctica 6 | Robótica de Servicios</title>
   <link rel="stylesheet" href="styles.css">
   <script src="script.js" defer></script>
 </head>
-<body>
+<body class="p5-page">
   <header class="practice-header">
     <div class="nav">
       <a class="brand" href="index.html">Robótica de Servicios</a>
@@ -28,48 +28,316 @@
 
     <section class="practice-hero">
       <p>Práctica 6</p>
-      <h1>Práctica 6</h1>
+      <h1>End-to-End Visual Control</h1>
       <p class="subtitle">
-        Espacio reservado para completar la descripción de la práctica.
+        Un coche que sigue la línea roja con una red neuronal entrenada imitando a un siguelíneas experto.
       </p>
     </section>
   </header>
 
   <main class="practice-main">
     <section class="practice-content">
-      <article class="content-panel">
-        <div class="meta">
-          <span>Práctica pendiente de completar</span>
-        </div>
+
+      <article class="content-panel" id="objetivo">
         <h2>Objetivo</h2>
-        <p>
-          Pendiente de completar.
-        </p>
+        <p>En esta práctica el coche tiene que seguir la línea roja sin ningún controlador programado a mano, solo con una red neuronal. La idea es sencilla: la imagen de la cámara entra en la red y la red devuelve directamente la velocidad lineal <code>v</code> y la angular <code>w</code>. Para que aprenda a hacerlo, se entrena copiando lo que hace un siguelíneas experto, lo que se conoce como behavior cloning.</p>
+        <p>Quise ver qué pesaba más, la red o los datos, así que entrené dos redes muy distintas, PilotNet desde cero y una ResNet-18 preentrenada, con tres datasets diferentes. Todas las probé en Simple circuit, que dejé fuera de mis datos de entrenamiento a propósito.</p>
+        <p>A grandes rasgos, lo que hice fue:</p>
+        <ol>
+          <li>programar un siguelíneas experto, un PID que sigue la línea,</li>
+          <li>grabar con él imágenes y velocidades desde el docker de Unibotics,</li>
+          <li>balancear los datasets,</li>
+          <li>entrenar las redes y exportarlas a ONNX,</li>
+          <li>probarlas en Unibotics y en el simulador y comparar los resultados.</li>
+        </ol>
       </article>
 
-      <article class="content-panel">
-        <h2>Desarrollo</h2>
-        <p>
-          Pendiente de completar.
-        </p>
-        <pre class="code-block"><code></code></pre>
+      <article class="content-panel" id="experto">
+        <h2>1. El siguelíneas experto: un PID</h2>
+        <p>Antes de enseñar a conducir a una red, hace falta alguien que conduzca bien y del que pueda aprender. Ese es el siguelíneas experto, un controlador PID que funciona así:</p>
+        <ul>
+          <li>Pasa la imagen a HSV y se queda solo con los píxeles rojos.</li>
+          <li>En una franja cercana al coche (del 55 % al 85 % de la altura) busca el centro de la línea. El error es cuánto se aleja ese centro del centro de la imagen, entre −1 y 1.</li>
+          <li>El giro sale de ese error con un PD, <code>w = 2,5 · error + 4 · (error − error anterior)</code>, limitado a ±2,5.</li>
+          <li>Más lejos, justo debajo del horizonte, mira si se acerca una curva. Cuanto más desplazada ve la línea ahí, más frena: va a 7 en las rectas y baja hasta 4 en las curvas más cerradas.</li>
+          <li>Si pierde la línea, frena y gira hacia el lado donde la vio por última vez.</li>
+        </ul>
+        <pre class="code-block"><code>error = (half - cx) / half
+w = float(np.clip(KP * error + KD * (error - prev_error), -W_MAX, W_MAX))
+curve = max(abs((half - cx_far) / half), abs(error))
+v = V_MAX - (V_MAX - V_MIN) * min(1.0, curve * 2)</code></pre>
+        <p>Un detalle que me dio guerra: la cámara da 20 imágenes por segundo, pero el bucle va más rápido, así que muchas veces se procesaba la misma imagen dos veces. Con eso el término derivativo salía 0 una y otra vez y el coche oscilaba más. Lo resolví haciendo que el siguelíneas experto solo calcule cuando llega una imagen nueva.</p>
+        <p>Si el siguelíneas experto conduce siempre perfecto, la red nunca ve qué hacer cuando se desvía. Por eso añadí perturbaciones: de vez en cuando el coche gira con algo de ruido durante unas iteraciones, pero lo que se guarda es el giro que habría dado el siguelíneas experto. Así el dataset también enseña a volver a la línea.</p>
       </article>
 
-      <article class="content-panel">
-        <h2>Resultados y conclusiones</h2>
-        <p>
-          Pendiente de completar.
-        </p>
-        <div class="practice-nav">
-          <a class="button secondary" href="practica-5.html">Práctica anterior</a>
-          <a class="button" href="index.html#practicas">Volver al índice</a>
+      <article class="content-panel" id="grabacion">
+        <h2>2. Grabación del dataset desde el docker</h2>
+        <p>El código del siguelíneas experto se pega en el editor de Unibotics y corre dentro del docker de RoboticsAcademy. El problema es cómo sacar luego las imágenes de ahí. La solución más cómoda fue lanzar el docker con un volumen, una carpeta de mi PC que dentro del contenedor se ve como <code>/root/my_dataset</code>:</p>
+        <pre class="code-block"><code>mkdir -p ~/p6_dataset
+docker run -it --name p6 --gpus all --device /dev/dri \
+  -v ~/p6_dataset:/root/my_dataset \
+  -p 7164:7164 -p 6080:6080 -p 6081:6081 -p 6082:6082 -p 1108:1108 -p 7163:7163 \
+  jderobot/robotics-backend:latest</code></pre>
+        <p>Las opciones <code>--gpus all --device /dev/dri</code> no son decorativas: sin ellas Gazebo no usaba la gráfica y la cámara se quedaba en unas 12 imágenes por segundo en lugar de 20.</p>
+        <p><code>collect_dataset.py</code> conduce con el siguelíneas experto y, mientras tanto, guarda cada imagen en <code>/root/my_dataset/images/</code> y su <code>v</code> y su <code>w</code> en <code>data.csv</code>. Gracias al volumen, las fotos van apareciendo directamente en <code>~/p6_dataset</code> de mi PC, sin copiar nada a mano.</p>
+        <pre class="code-block"><code>image,v,w
+images/montmelo_circuit-1797586157.59.png,6.474,-0.21935</code></pre>
+        <ul>
+          <li>En las curvas guarda una imagen cada 0,2 s y en las rectas una cada 0,5 s, porque si no el dataset se llena de rectas.</li>
+          <li>Se salta los primeros 3 s, que es cuando el coche arranca, y los momentos con perturbación o sin línea.</li>
+          <li>Escribe cada fila en el CSV en cuanto guarda la imagen, así no se pierde nada si se para con Stop a mitad.</li>
+        </ul>
+        <p>En Simple circuit no grabé nada para entrenar. Lo reservé para la prueba final, para ver cómo se defienden los modelos en un circuito que no conocen.</p>
+      </article>
+
+      <article class="content-panel" id="datasets">
+        <h2>3. Los tres datasets y su balanceo</h2>
+        <p>Para balancear, primero se clasifica cada imagen en cinco tipos de tramo según cuánto gira el siguelíneas experto en ella (<code>|w|</code>):</p>
+        <div class="table-wrapper">
+          <table>
+            <thead><tr><th>Recta</th><th>Suave</th><th>Media</th><th>Cerrada</th><th>Muy cerrada</th></tr></thead>
+            <tbody>
+              <tr><td>menos de 0,15</td><td>0,15–0,4</td><td>0,4–0,8</td><td>0,8–1,5</td><td>más de 1,5</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>Balancear consiste en dejar el mismo número de imágenes de cada tipo y la mitad de giros hacia cada lado. Sin esto, la red ve casi siempre rectas y en las curvas se queda corta. Para igualar los lados se voltean imágenes en horizontal y se cambia el signo de <code>w</code>, y cada imagen se usa una sola vez, o normal o volteada.</p>
+
+        <h3>Dataset propio</h3>
+        <p>Lo llamé <code>p6-followline-dataset</code>. Lo grabé con mi siguelíneas experto en Montmeló, Montreal y Nürburgring, en sentido horario y antihorario, y después lo balanceé. Antes de eso se quitaron las imágenes en las que el coche estaba inclinado o fuera de pista, que se reconocen porque el horizonte sale torcido. Al final se quedó en 4.050 imágenes, unos 405 MB, y lo he subido a GitHub: <a href="https://github.com/celezm/p6-followline-dataset">celezm/p6-followline-dataset</a>.</p>
+        <figure class="practice-figure">
+          <img class="p5-wide" src="docs/p6/dataset-propio-ejemplos.jpg" alt="Cinco imágenes del dataset propio, una por tipo de tramo, de recta a curva muy cerrada, con su v y su w." loading="lazy">
+          <figcaption>Una imagen de cada tipo de tramo con la v y la w que dio el siguelíneas experto. En las rectas va casi a 7 y en las curvas cerradas baja a 4.</figcaption>
+        </figure>
+        <p>Le di el mismo formato que a los datasets de JdeRobot, así <code>train.py</code> los lee todos de la misma forma:</p>
+        <pre class="code-block"><code>p6-followline-dataset/
+├── train.csv          image,v,w
+└── images/            4.050 imágenes de 640×480 (1.350 por circuito)
+    ├── montmelo_circuit-1797098105.1437156.png
+    ├── montmelo_circuit-1797098103.8682835_flip.png
+    └── ...</code></pre>
+        <ul>
+          <li>Las imágenes son las de la cámara tal cual, sin recortar ni dibujar nada encima.</li>
+          <li>El nombre lleva el circuito y el instante en que se grabó.</li>
+          <li>Las que acaban en <code>_flip</code> son las volteadas en el balanceo (2.046 de 4.050), y en el CSV ya tienen la <code>w</code> cambiada de signo.</li>
+          <li><code>v</code> va de 4 a 7, con una media de 5,57, y <code>w</code> de −2,5 a 2,5.</li>
+        </ul>
+
+        <h3>Dataset Follow-Line</h3>
+        <p>Es el Follow-Line-Combine-Dataset de JdeRobot. A primera vista es enorme: su CSV tiene 120.000 filas, 30.000 de cada circuito (Simple circuit, Montmeló, Montreal y Nürburgring), más 2.564 imágenes de ajuste en curvas. Mirándolo con calma, solo hay 51.958 imágenes distintas. Para tener las mismas filas por circuito repite muchas imágenes, y las 7.811 de Simple circuit aparecen casi 4 veces cada una. Por lados está bastante equilibrado, pero por tipo de tramo no: un 33 % son rectas y un 31 % curvas cerradas. Lo usé tal cual, sin balancear. Eso sí, incluye Simple circuit, así que en esa prueba sus modelos juegan con ventaja.</p>
+
+        <h3>Dataset antiguo (Follow-Line-Simple-Circuit)</h3>
+        <p>Es el primer dataset que dan en la práctica. Aparece como desactualizado porque se grabó con una versión anterior del simulador, que tenía el cielo azul, muros a los lados y una línea más ancha. Aun así, me pareció interesante probarlo. Tiene 62.786 imágenes de Montmeló, Montreal y Nürburgring y está muy desequilibrado: un 66 % son rectas y solo un 1,4 % curvas muy cerradas.</p>
+        <p>Está en Hugging Face con Git LFS y entero ocupa unos 10 GB, que no tenía libres en el disco. Como las etiquetas vienen en el CSV, se me ocurrió elegir primero las imágenes mirando solo el CSV y descargar después únicamente esas, unos 700 MB:</p>
+        <pre class="code-block"><code>python3 datasets/select_from_csv.py
+git lfs pull --include="$(paste -sd, dataset_simple_raw/lfs_include.txt)"
+python3 datasets/balance_dataset.py</code></pre>
+        <p>Con este no pude igualar también por circuito, porque Montreal solo tiene 141 curvas muy cerradas. Así que dejé 892 imágenes por tipo de tramo, que son todas las muy cerradas que había, repartidas entre circuitos lo más igual que se pudo. El filtro del horizonte tampoco funciona con el cielo azul, así que aquí lo desactivé. Me quedaron 4.460 imágenes, casi las mismas que en el mío, lo que hace la comparación más justa.</p>
+
+        <h3>Cómo conduce cada siguelíneas experto</h3>
+        <div class="table-wrapper">
+          <table>
+            <thead><tr><th>Velocidad media v del siguelíneas experto</th><th>Propio</th><th>Follow-Line</th><th>Antiguo</th></tr></thead>
+            <tbody>
+              <tr><td>Recta</td><td>6,85</td><td>5,35</td><td>5,65</td></tr>
+              <tr><td>Curva suave</td><td>6,40</td><td>4,76</td><td>4,67</td></tr>
+              <tr><td>Curva media</td><td>5,72</td><td>4,17</td><td>4,19</td></tr>
+              <tr><td>Curva cerrada</td><td>4,66</td><td>4,01</td><td>4,01</td></tr>
+              <tr><td>Curva muy cerrada</td><td>4,19</td><td>4,00</td><td>4,00</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>Los tres siguelíneas expertos se mueven entre 4 y 7, pero con estilos muy distintos. El mío va casi al máximo en las rectas y en las curvas suaves, mientras que los otros dos ya van al mínimo en cuanto la curva es media. Como la red copia el estilo de quien la enseña, esto se nota mucho luego en los tiempos de vuelta.</p>
+      </article>
+
+      <article class="content-panel" id="modelos">
+        <h2>4. Las redes y el entrenamiento</h2>
+        <p>Las dos redes ven exactamente lo mismo. De la imagen de la cámara (640 × 480) se quita la mitad de arriba, que es cielo y no aporta nada, se reduce a 200 × 66 y los valores se pasan a entre 0 y 1. A la salida, dos números: <code>v</code> y <code>w</code>.</p>
+        <div class="p5-formula">imagen 640×480 → quitar la mitad de arriba → 200×66 → red → [v, w]</div>
+
+        <h3>PilotNet</h3>
+        <p>Es la red que diseñó NVIDIA justo para esto, conducir a partir de una cámara. Tiene 5 capas convolucionales y 4 densas (100, 50, 10 y 2 neuronas), a las que añadí BatchNorm y dropout. Es pequeña, unos 250.000 parámetros, y se entrena desde cero, partiendo de pesos aleatorios.</p>
+
+        <h3>ResNet-18 preentrenada</h3>
+        <p>Para comparar, quise probar una red grande que ya supiera «ver»: una ResNet-18 con los pesos de ImageNet, unos 11 millones de parámetros. Le quité la última capa, que clasificaba 1.000 tipos de objetos, y le puse una nueva que devuelve <code>[v, w]</code>. Luego la ajusté con cada dataset (<em>fine-tuning</em>). La capa nueva aprende con el learning rate normal y el resto de la red 10 veces más despacio, para que no olvide lo que ya sabía. El paso a RGB y la normalización de ImageNet los metí dentro de la red, así que desde fuera se usa igual que PilotNet.</p>
+
+        <h3>Entrenamiento</h3>
+        <ul>
+          <li>Pérdida: error cuadrático medio de <code>v</code> y <code>w</code> normalizadas.</li>
+          <li>Optimizador AdamW con learning rate 1e-3, batch de 128, y el learning rate se reduce a la mitad si la validación no mejora en 3 épocas.</li>
+          <li>Validación: un 20 % del dataset, separado en bloques de 200 imágenes seguidas. Si lo separara al azar, dos fotos casi idénticas tomadas una detrás de otra podrían acabar una en entrenamiento y otra en validación, y la validación saldría mejor de lo que es.</li>
+          <li>Aumento de datos: cada imagen de entrenamiento se modifica un poco al azar, con volteo (cambiando el signo de <code>w</code>), brillo, sombras, desenfoque y ruido.</li>
+          <li>Nos quedamos con la mejor época en validación y el entrenamiento se para si deja de mejorar.</li>
+        </ul>
+        <p>En <code>train.py</code> toda la configuración está en variables al principio del fichero. Para cada modelo solo cambiaba el dataset, la red y la carpeta de salida, y lanzaba <code>python3 entrenamiento/train.py</code>:</p>
+        <pre class="code-block"><code>DATA_ROOT = "p6-followline-dataset"   # p6-followline-dataset, dataset (Follow-Line) o dataset_simple_bal (antiguo)
+ARCH = "pilotnet"                     # pilotnet o resnet18
+OUT_DIR = "runs/pilotnet_p6dataset"
+EPOCHS = 60
+PATIENCE = 12                         # épocas sin mejorar antes de parar</code></pre>
+        <p>Al terminar, el modelo se exporta a ONNX con la desnormalización ya incluida, así devuelve <code>v</code> y <code>w</code> en unidades reales y la aplicación no tiene que hacer cuentas. Por si acaso, el script comprueba que el ONNX da lo mismo que el modelo de PyTorch.</p>
+
+        <h3>Métricas de entrenamiento</h3>
+        <div class="table-wrapper">
+          <table>
+            <thead><tr><th>Red</th><th>Dataset</th><th>Épocas (mejor)</th><th>Loss train</th><th>Loss val</th><th>Error medio v</th><th>Error medio w</th></tr></thead>
+            <tbody>
+              <tr><td>PilotNet</td><td>Propio</td><td>60 (56)</td><td>0,0311</td><td>0,0146</td><td>0,052</td><td>0,089</td></tr>
+              <tr><td>PilotNet</td><td>Follow-Line</td><td>40 (39)</td><td>0,0168</td><td>0,0255</td><td>0,054</td><td>0,099</td></tr>
+              <tr><td>PilotNet</td><td>Antiguo</td><td>33 (21)</td><td>0,0916</td><td>0,0903</td><td>0,127</td><td>0,169</td></tr>
+              <tr><td>ResNet-18</td><td>Propio</td><td>37 (27)</td><td>0,0397</td><td>0,0146</td><td>0,054</td><td>0,097</td></tr>
+              <tr><td>ResNet-18</td><td>Follow-Line</td><td>2</td><td>–</td><td>–</td><td>–</td><td>–</td></tr>
+              <tr><td>ResNet-18</td><td>Antiguo</td><td>28 (18)</td><td>0,0714</td><td>0,0909</td><td>0,151</td><td>0,175</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <ul>
+          <li>El error medio es el error absoluto en unidades reales sobre la validación. Por ejemplo, con mi dataset la PilotNet se equivoca de media 0,05 en <code>v</code> y 0,09 en <code>w</code>, bastante poco.</li>
+          <li>Ojo, cada modelo se valida con su propio dataset, así que estas cifras solo sirven para comparar modelos entrenados con los mismos datos. Para comparar datasets entre sí hay que ver cómo conducen.</li>
+          <li>Con el dataset antiguo el error es unas 6 veces mayor, y me extrañó. Investigando vi que el 38 % de sus imágenes tiene exactamente la misma <code>v</code> y <code>w</code> que la anterior. Parece que se guardaban imágenes más rápido de lo que el siguelíneas experto cambiaba la orden, así que la red ve situaciones distintas con la misma etiqueta.</li>
+          <li>Con el mismo dataset, la ResNet-18 llega al mismo error que PilotNet, a pesar de ser 45 veces más grande.</li>
+          <li>La PilotNet con Follow-Line se entrenó con un máximo de 40 épocas en vez de 60, y su mejor época fue la 39.</li>
+        </ul>
+      </article>
+
+      <article class="content-panel" id="unibotics">
+        <h2>5. Prueba en Unibotics</h2>
+        <p>Para probar los modelos pego <code>main.py</code> en el editor de Unibotics. En cada iteración se coge la imagen, se prepara igual que en el entrenamiento, se pasa a la red con onnxruntime y se envían al coche la <code>v</code> y la <code>w</code> que salen. Además se suaviza un poco el giro y, como red de seguridad, si no se ve nada rojo en la parte de abajo de la imagen el coche frena y gira hacia donde vio la línea por última vez.</p>
+        <p>Los modelos se copian a una carpeta del docker que no se borra al pulsar Play. Así, para cambiar de modelo basta con sustituir <code>model.onnx</code>:</p>
+        <pre class="code-block"><code>docker cp modelos_onnx/pilotnet_p6dataset.onnx p6:/workspace/binaries/pilotnet_p6dataset.onnx
+docker exec p6 cp /workspace/binaries/pilotnet_p6dataset.onnx /workspace/binaries/model.onnx</code></pre>
+
+        <h3>Vídeos en Simple circuit</h3>
+        <div class="p5-video-grid">
+          <section class="p5-video-card">
+            <h3>PilotNet · dataset propio</h3>
+            <p>Unos 80 s por vuelta.</p>
+            <video poster="docs/p6/poster-dataset-propio.jpg" controls preload="metadata" aria-label="PilotNet entrenada con el dataset propio dando una vuelta a Simple circuit."><source src="docs/p6/p6-dataset-propio.mp4" type="video/mp4">Tu navegador no permite reproducir este vídeo. <a href="docs/p6/p6-dataset-propio.mp4">Abrir vídeo</a>.</video>
+          </section>
+          <section class="p5-video-card">
+            <h3>PilotNet · dataset Follow-Line</h3>
+            <p>Unos 120 s por vuelta.</p>
+            <video poster="docs/p6/poster-dataset-followline.jpg" controls preload="metadata" aria-label="PilotNet entrenada con el dataset Follow-Line dando una vuelta a Simple circuit."><source src="docs/p6/p6-dataset-followline.mp4" type="video/mp4">Tu navegador no permite reproducir este vídeo. <a href="docs/p6/p6-dataset-followline.mp4">Abrir vídeo</a>.</video>
+          </section>
+          <section class="p5-video-card">
+            <h3>PilotNet · dataset antiguo</h3>
+            <p>Unos 95 s por vuelta.</p>
+            <video poster="docs/p6/poster-dataset-antiguo.jpg" controls preload="metadata" aria-label="PilotNet entrenada con el dataset antiguo balanceado dando una vuelta a Simple circuit."><source src="docs/p6/p6-dataset-antiguo.mp4" type="video/mp4">Tu navegador no permite reproducir este vídeo. <a href="docs/p6/p6-dataset-antiguo.mp4">Abrir vídeo</a>.</video>
+          </section>
+          <section class="p5-video-card">
+            <h3>ResNet-18 · dataset propio</h3>
+            <p>Unos 70 s por vuelta, zigzaguea al cruzar la meta.</p>
+            <video poster="docs/p6/poster-resnet18.jpg" controls preload="metadata" aria-label="ResNet-18 preentrenada y ajustada con el dataset propio dando una vuelta a Simple circuit."><source src="docs/p6/p6-resnet18.mp4" type="video/mp4">Tu navegador no permite reproducir este vídeo. <a href="docs/p6/p6-resnet18.mp4">Abrir vídeo</a>.</video>
+          </section>
+          <section class="p5-video-card">
+            <h3>ResNet-18 · dataset Follow-Line</h3>
+            <p>Unos 103 s por vuelta, también desplazada respecto a la línea.</p>
+            <video poster="docs/p6/poster-resnet18-followline.jpg" controls preload="metadata" aria-label="ResNet-18 preentrenada y ajustada con el dataset Follow-Line dando una vuelta a Simple circuit."><source src="docs/p6/p6-resnet18-followline.mp4" type="video/mp4">Tu navegador no permite reproducir este vídeo. <a href="docs/p6/p6-resnet18-followline.mp4">Abrir vídeo</a>.</video>
+          </section>
+          <section class="p5-video-card">
+            <h3>ResNet-18 · dataset antiguo</h3>
+            <p>Unos 105 s por vuelta, pero conduce desplazada respecto a la línea.</p>
+            <video poster="docs/p6/poster-resnet18-antiguo.jpg" controls preload="metadata" aria-label="ResNet-18 preentrenada y ajustada con el dataset antiguo dando una vuelta a Simple circuit."><source src="docs/p6/p6-resnet18-antiguo.mp4" type="video/mp4">Tu navegador no permite reproducir este vídeo. <a href="docs/p6/p6-resnet18-antiguo.mp4">Abrir vídeo</a>.</video>
+          </section>
         </div>
       </article>
+
+      <article class="content-panel" id="resultados">
+        <h2>6. Resultados</h2>
+        <h3>En Unibotics</h3>
+        <p>Estos valores los saqué de los vídeos, mirando un fotograma cada 5 s. El tiempo de vuelta es aproximado, lo tomé cuando vuelve a aparecer la línea de meta.</p>
+        <div class="table-wrapper">
+          <table>
+            <thead><tr><th>Red</th><th>Dataset</th><th>v en recta</th><th>v en curva</th><th>Tiempo por vuelta</th><th>Completa la vuelta</th></tr></thead>
+            <tbody>
+              <tr class="p5-highlight"><td>PilotNet</td><td>Propio</td><td>6,7–6,9</td><td>5,1–5,4</td><td>~80 s</td><td>Sí</td></tr>
+              <tr><td>PilotNet</td><td>Follow-Line</td><td>4,4–4,7</td><td>4,0–4,1</td><td>~120 s</td><td>Sí</td></tr>
+              <tr><td>PilotNet</td><td>Antiguo</td><td>5,0–6,0</td><td>4,0–4,5</td><td>~95 s</td><td>Sí</td></tr>
+              <tr class="p5-highlight"><td>ResNet-18</td><td>Propio</td><td>6,3–6,7</td><td>5,1–5,7</td><td>~70 s</td><td>Sí, con zigzag en la meta</td></tr>
+              <tr><td>ResNet-18</td><td>Follow-Line</td><td>4,0–6,0</td><td>4,0–4,2</td><td>~103 s</td><td>Sí, desplazada de la línea</td></tr>
+              <tr><td>ResNet-18</td><td>Antiguo</td><td>4,0–5,5</td><td>4,0</td><td>~105 s</td><td>Sí, desplazada de la línea</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>En el simulador</h3>
+        <p>Para tener números más precisos, evalué también tres de los modelos con un script que conduce el coche dentro del docker y mide una vuelta en cada circuito. El error es la distancia de la línea al centro de la imagen (0 si va centrada, 1 si está en el borde) y la oscilación es cuánto cambia <code>w</code> de media entre imágenes. En todas las columnas, cuanto más bajo, mejor.</p>
+        <div class="table-wrapper">
+          <table>
+            <thead><tr><th>Circuito</th><th>Modelo</th><th>Tiempo (s)</th><th>Error medio</th><th>Error máx</th><th>Oscilación</th></tr></thead>
+            <tbody>
+              <tr class="p5-highlight"><td rowspan="3">Simple</td><td>PilotNet · propio</td><td>74,2</td><td>0,12</td><td>0,54</td><td>0,07</td></tr>
+              <tr><td>PilotNet · Follow-Line</td><td>111,2</td><td>0,13</td><td>0,46</td><td>0,06</td></tr>
+              <tr><td>ResNet-18 · propio</td><td>76,6</td><td>0,14</td><td>0,75</td><td>0,12</td></tr>
+              <tr class="p5-highlight"><td rowspan="3">Montmeló</td><td>PilotNet · propio</td><td>127,8</td><td>0,13</td><td>0,97</td><td>0,11</td></tr>
+              <tr><td>PilotNet · Follow-Line</td><td>211,5</td><td>0,19</td><td>0,68</td><td>0,04</td></tr>
+              <tr><td>ResNet-18 · propio</td><td>129,8</td><td>0,14</td><td>0,81</td><td>0,13</td></tr>
+              <tr class="p5-highlight"><td rowspan="3">Montreal</td><td>PilotNet · propio</td><td>236,9</td><td>0,09</td><td>0,80</td><td>0,14</td></tr>
+              <tr><td>PilotNet · Follow-Line</td><td>354,5</td><td>0,12</td><td>0,49</td><td>0,04</td></tr>
+              <tr><td>ResNet-18 · propio</td><td>238,0</td><td>0,10</td><td>0,80</td><td>0,15</td></tr>
+              <tr class="p5-highlight"><td rowspan="3">Nürburgring</td><td>PilotNet · propio</td><td>106,1</td><td>0,15</td><td>0,73</td><td>0,12</td></tr>
+              <tr><td>PilotNet · Follow-Line</td><td>169,4</td><td>0,17</td><td>0,86</td><td>0,05</td></tr>
+              <tr><td>ResNet-18 · propio</td><td>108,1</td><td>0,17</td><td>0,78</td><td>0,18</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>Los tres completan los cuatro circuitos sin perder la línea en ningún momento. En la web las vueltas salen algo más lentas que aquí, seguramente porque la web además tiene que dibujar Gazebo.</p>
+
+        <h3>Análisis</h3>
+        <ul>
+          <li><strong>Cada red conduce como su siguelíneas experto.</strong> Con mi dataset las dos redes van rápidas (70–80 s), con el antiguo van más despacio (95–105 s) y con Follow-Line son las más lentas (103–120 s). Es el mismo orden que la velocidad de los siguelíneas expertos en la tabla del apartado 3.</li>
+          <li><strong>La calidad de los datos importa más que la cantidad.</strong> Con 4.050 imágenes balanceadas, mi PilotNet tiene menos error medio que la de Follow-Line con 51.958 imágenes distintas en los cuatro circuitos, y es un 33–40 % más rápida.</li>
+          <li><strong>El modelo de Follow-Line oscila menos</strong> y se separa menos de la línea en el peor momento. Ir más despacio hace más fácil conducir suave, porque cada corrección de <code>w</code> mueve menos el coche.</li>
+          <li><strong>El dataset antiguo funciona aunque sea de otro simulador.</strong> Al quitar la mitad de arriba de la imagen apenas se ven el cielo y los muros, y lo importante, la línea sobre el asfalto, se parece. Pero las etiquetas repetidas le pasan factura: tiene mucho más error en validación.</li>
+          <li><strong>El preentrenamiento no mejora el resultado.</strong> Con el mismo dataset, la ResNet-18 consigue el mismo error de validación que PilotNet, oscila más (en Simple circuit, 0,12 frente a 0,07) y es 45 veces más grande. Con los datasets de Follow-Line y antiguo, además, conduce desplazada hacia un lado de la línea, cosa que no hace PilotNet. Los pesos de ImageNet se aprendieron con fotos de objetos reales, y aquí la imagen es tan sencilla, una línea roja sobre asfalto, que basta una red pequeña entrenada desde cero.</li>
+        </ul>
+      </article>
+
+      <article class="content-panel" id="conclusiones">
+        <h2>Conclusiones</h2>
+        <p>Las seis redes dan la vuelta a Simple circuit solas y sin perder la línea, aunque las entrenadas con mi dataset y con el antiguo nunca lo habían visto. Donde se diferencian es en el estilo, y eso tiene sentido: en behavior cloning la red aprende a conducir como su siguelíneas experto, con sus virtudes y también con sus defectos.</p>
+        <p>Lo que más me ha sorprendido es que lo que de verdad cambia el resultado es el siguelíneas experto y la calidad de los datos, mucho más que la red o el número de imágenes. Con un siguelíneas experto rápido y solo 4.050 imágenes bien balanceadas salió el modelo más rápido, y para eso una red pequeña como PilotNet es más que suficiente.</p>
+      </article>
+
+      <article class="content-panel" id="codigo">
+        <h2>Código</h2>
+        <p>Todo el código y los modelos están en la carpeta de la entrega:</p>
+        <pre class="code-block"><code>├── datasets
+│   ├── balance_dataset.py
+│   ├── horizon_check.py
+│   └── select_from_csv.py
+├── entrenamiento
+│   └── train.py
+├── siguelineas_experto
+│   └── collect_dataset.py
+├── main.py
+└── modelos_onnx
+    ├── pilotnet_antiguo.onnx
+    ├── pilotnet_followline.onnx
+    ├── pilotnet_p6dataset.onnx
+    ├── resnet18_antiguo.onnx
+    ├── resnet18_followline.onnx
+    └── resnet18_p6dataset.onnx</code></pre>
+        <ul>
+          <li><code>main.py</code>: se pega en el editor de Unibotics y conduce con el modelo ONNX que haya en <code>/workspace/binaries/model.onnx</code>.</li>
+          <li><code>siguelineas_experto/collect_dataset.py</code>: el siguelíneas experto (un PID) que sigue la línea y graba cada imagen con su <code>v</code> y su <code>w</code>.</li>
+          <li><code>datasets/balance_dataset.py</code>: balancea un dataset por tipo de tramo y lado. Usa <code>horizon_check.py</code> para descartar las imágenes con el coche inclinado o fuera de pista.</li>
+          <li><code>datasets/select_from_csv.py</code>: elige con el CSV las imágenes del dataset antiguo que entran en el balanceo, para descargar solo esas.</li>
+          <li><code>entrenamiento/train.py</code>: entrena PilotNet o ResNet-18 con uno de los datasets y la exporta a ONNX. El dataset, la red y las épocas se cambian en las variables del principio.</li>
+          <li><code>modelos_onnx</code>: PilotNet y ResNet-18 entrenadas con los tres datasets. El nombre de cada fichero es la red y el dataset, donde <code>p6dataset</code> es el propio, <code>followline</code> el de Follow-Line y <code>antiguo</code> el antiguo balanceado.</li>
+        </ul>
+        <p>El dataset propio no lo incluyo en la entrega porque ocupa bastante, pero está en GitHub: <a href="https://github.com/celezm/p6-followline-dataset">celezm/p6-followline-dataset</a>.</p>
+      </article>
+
+      <div class="practice-nav">
+        <a class="button secondary" href="practica-5.html">Práctica anterior</a>
+        <a class="button" href="index.html#practicas">Volver al índice</a>
+      </div>
     </section>
   </main>
 
   <footer>
-    <p>Robótica de Servicios · Diario de prácticas</p>
+    <p>Robótica de Servicio · Diario de prácticas</p>
     <p class="footer-small">© <span data-year></span></p>
   </footer>
 </body>
